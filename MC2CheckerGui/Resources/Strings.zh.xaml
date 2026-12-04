@@ -1,0 +1,85 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+
+    <!-- Window -->
+    <sys:String x:Key="App_Title">MC2 Checker - a General Node checker by HideToshi</sys:String>
+
+    <!-- GroupBox Headers -->
+    <sys:String x:Key="Group_Subscribe">订阅设置</sys:String>
+    <sys:String x:Key="Group_Start">开始测试</sys:String>
+    <sys:String x:Key="Group_NodeList">节点列表</sys:String>
+    <sys:String x:Key="Group_RouterGroups">MC2 策略组</sys:String>
+
+    <!-- Labels -->
+    <sys:String x:Key="Label_Profile">订阅地址:</sys:String>
+    <sys:String x:Key="Label_MihomoPath">Mihomo 路径:</sys:String>
+    <sys:String x:Key="Label_YtDlpPath">yt-dlp 路径:</sys:String>
+    <sys:String x:Key="Label_TestMode">测试模式:</sys:String>
+    <sys:String x:Key="Label_TestUrl">测试 URL:</sys:String>
+    <sys:String x:Key="Label_Filter">筛选:</sys:String>
+    <sys:String x:Key="Label_Exclude">排除:</sys:String>
+    <sys:String x:Key="Label_SelectedCountInit">已选: 0 / 0</sys:String>
+    <sys:String x:Key="Label_SelectedCountFmt">已选: {0} / {1}</sys:String>
+    <sys:String x:Key="Label_RouterStatusInit">未获取</sys:String>
+    <sys:String x:Key="Label_RouterApi">路由器 API:</sys:String>
+    <sys:String x:Key="Label_Secret">Secret:</sys:String>
+
+    <!-- Buttons -->
+    <sys:String x:Key="Btn_Import">导入</sys:String>
+    <sys:String x:Key="Btn_Update">更新</sys:String>
+    <sys:String x:Key="Btn_Browse">浏览...</sys:String>
+    <sys:String x:Key="Btn_UpdateTools">更新组件</sys:String>
+    <sys:String x:Key="Btn_Start">开始</sys:String>
+    <sys:String x:Key="Btn_Stop">停止</sys:String>
+    <sys:String x:Key="Btn_Export">导出结果</sys:String>
+    <sys:String x:Key="Btn_All">全选</sys:String>
+    <sys:String x:Key="Btn_None">清空</sys:String>
+	<sys:String x:Key="Btn_Apply">应用</sys:String>
+
+    <!-- Test Modes -->
+    <sys:String x:Key="Mode_Ping204">Gstatics 连通性测试 (204)</sys:String>
+    <sys:String x:Key="Mode_YtRegion">YouTube 送中检测</sys:String>
+    <sys:String x:Key="Mode_YtBoth">YouTube 测速 + 送中检测</sys:String>
+    <sys:String x:Key="Mode_Gemini">Gemini 解锁检测</sys:String>
+    <sys:String x:Key="Mode_GeminiSpeed">Gemini 解锁 + 测速</sys:String>
+    <sys:String x:Key="Mode_GitHub">GitHub 测速</sys:String>
+    <sys:String x:Key="Mode_Telegram">Telegram 测速</sys:String>
+    <sys:String x:Key="Mode_Cloudflare">Cloudflare 测速</sys:String>
+    <sys:String x:Key="Mode_CustomUrl">自定义 URL 测速</sys:String>
+
+    <!-- ToolTips -->
+    <sys:String x:Key="Tip_UpdateTools">从 GitHub 下载并更新 "mihomo.exe" 和 "yt-dlp.exe"</sys:String>
+    <sys:String x:Key="Tip_Export">将测试结果保存为 CSV 或 TXT 格式</sys:String>
+    <sys:String x:Key="Tip_SplitterHorizontal">左右拖动以调整宽度</sys:String>
+    <sys:String x:Key="Tip_SplitterVertical">上下拖动以调整高度</sys:String>
+    <sys:String x:Key="Tip_ResultFilter">在所有列中筛选（空格分隔表示 AND 搜索）</sys:String>
+    <sys:String x:Key="Tip_ClearFilter">清除筛选</sys:String>
+    <sys:String x:Key="Tip_ResultExclude">排除包含指定关键词的行（空格分隔表示 OR 排除）</sys:String>
+    <sys:String x:Key="Tip_ClearExclude">清除排除条件</sys:String>
+    <sys:String x:Key="Tip_RouterApiUrl">路由器 Mihomo 外部控制器 URL</sys:String>
+    <sys:String x:Key="Tip_RouterSecret">API Secret（未设置请留空）</sys:String>
+
+    <!-- Context Menu -->
+    <sys:String x:Key="Menu_SetYouTube">指定到 YouTube</sys:String>
+    <sys:String x:Key="Menu_SetGoogle">指定到 Google</sys:String>
+    <sys:String x:Key="Menu_SetAI">指定到 AI</sys:String>
+    <sys:String x:Key="Menu_SetGitHub">指定到 GitHub</sys:String>
+    <sys:String x:Key="Menu_SetChat">指定到 Chat</sys:String>
+
+    <!-- DataGrid Columns -->
+    <sys:String x:Key="Col_NodeName">节点名称</sys:String>
+    <sys:String x:Key="Col_Status">状态</sys:String>
+    <sys:String x:Key="Col_Region">地区</sys:String>
+    <sys:String x:Key="Col_Average">平均速度</sys:String>
+    <sys:String x:Key="Col_Peak">峰值速度</sys:String>
+    <sys:String x:Key="Col_Received">已接收</sys:String>
+    <sys:String x:Key="Col_IPv4">IPv4</sys:String>
+    <sys:String x:Key="Col_Response">延迟</sys:String>
+    <sys:String x:Key="Col_IPv6">IPv6</sys:String>
+    <sys:String x:Key="Col_Details">详情</sys:String>
+
+    <!-- Status Bar -->
+    <sys:String x:Key="Status_Init">请先导入订阅。</sys:String>
+
+</ResourceDictionary>

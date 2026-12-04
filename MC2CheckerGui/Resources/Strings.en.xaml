@@ -1,0 +1,85 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+
+    <!-- Window -->
+    <sys:String x:Key="App_Title">MC2 Checker - a General Node checker by HideToshi</sys:String>
+
+    <!-- GroupBox Headers -->
+    <sys:String x:Key="Group_Subscribe">Subscribe</sys:String>
+    <sys:String x:Key="Group_Start">Start</sys:String>
+    <sys:String x:Key="Group_NodeList">Node list</sys:String>
+    <sys:String x:Key="Group_RouterGroups">MC2 Node Groups</sys:String>
+
+    <!-- Labels -->
+    <sys:String x:Key="Label_Profile">Profile:</sys:String>
+    <sys:String x:Key="Label_MihomoPath">Mihomo path:</sys:String>
+    <sys:String x:Key="Label_YtDlpPath">yt-dlp path:</sys:String>
+    <sys:String x:Key="Label_TestMode">Test Mode:</sys:String>
+    <sys:String x:Key="Label_TestUrl">Test URL:</sys:String>
+    <sys:String x:Key="Label_Filter">Filter:</sys:String>
+    <sys:String x:Key="Label_Exclude">Exclude:</sys:String>
+    <sys:String x:Key="Label_SelectedCountInit">Selected: 0 / 0</sys:String>
+    <sys:String x:Key="Label_SelectedCountFmt">Selected: {0} / {1}</sys:String>
+    <sys:String x:Key="Label_RouterStatusInit">Not fetched</sys:String>
+    <sys:String x:Key="Label_RouterApi">Router API:</sys:String>
+    <sys:String x:Key="Label_Secret">Secret:</sys:String>
+
+    <!-- Buttons -->
+    <sys:String x:Key="Btn_Import">Import</sys:String>
+    <sys:String x:Key="Btn_Update">Update</sys:String>
+    <sys:String x:Key="Btn_Browse">Browse...</sys:String>
+    <sys:String x:Key="Btn_UpdateTools">Update Tools</sys:String>
+    <sys:String x:Key="Btn_Start">Start</sys:String>
+    <sys:String x:Key="Btn_Stop">Stop</sys:String>
+    <sys:String x:Key="Btn_Export">Export Results</sys:String>
+    <sys:String x:Key="Btn_All">All</sys:String>
+    <sys:String x:Key="Btn_None">None</sys:String>
+	<sys:String x:Key="Btn_Apply">Apply</sys:String>
+
+    <!-- Test Modes -->
+    <sys:String x:Key="Mode_Ping204">Gstatics check (204)</sys:String>
+    <sys:String x:Key="Mode_YtRegion">YouTube Region Check</sys:String>
+    <sys:String x:Key="Mode_YtBoth">YouTube Speed + Region Check</sys:String>
+    <sys:String x:Key="Mode_Gemini">Gemini Unlock Check</sys:String>
+    <sys:String x:Key="Mode_GeminiSpeed">Gemini Unlock + Speed</sys:String>
+    <sys:String x:Key="Mode_GitHub">GitHub Speed Test</sys:String>
+    <sys:String x:Key="Mode_Telegram">Telegram Speed Test</sys:String>
+    <sys:String x:Key="Mode_Cloudflare">Cloudflare Speed Test</sys:String>
+    <sys:String x:Key="Mode_CustomUrl">Custom URL Speed Test</sys:String>
+
+    <!-- ToolTips -->
+    <sys:String x:Key="Tip_UpdateTools">Download and update "mihomo.exe" and "yt-dlp.exe" from GitHub</sys:String>
+    <sys:String x:Key="Tip_Export">Save measurement results in CSV or TXT format</sys:String>
+    <sys:String x:Key="Tip_SplitterHorizontal">Drag left or right to resize</sys:String>
+    <sys:String x:Key="Tip_SplitterVertical">Drag up or down to resize</sys:String>
+    <sys:String x:Key="Tip_ResultFilter">Filter across all columns (space-separated for AND)</sys:String>
+    <sys:String x:Key="Tip_ClearFilter">Clear filter</sys:String>
+    <sys:String x:Key="Tip_ResultExclude">Filter out rows matching any of the terms (space-separated)</sys:String>
+    <sys:String x:Key="Tip_ClearExclude">Clear exclude filter</sys:String>
+    <sys:String x:Key="Tip_RouterApiUrl">Router Mihomo External Controller URL</sys:String>
+    <sys:String x:Key="Tip_RouterSecret">API Secret (leave blank if none)</sys:String>
+
+    <!-- Context Menu -->
+    <sys:String x:Key="Menu_SetYouTube">Set to YouTube</sys:String>
+    <sys:String x:Key="Menu_SetGoogle">Set to Google</sys:String>
+    <sys:String x:Key="Menu_SetAI">Set to AI</sys:String>
+    <sys:String x:Key="Menu_SetGitHub">Set to GitHub</sys:String>
+    <sys:String x:Key="Menu_SetChat">Set to Chat</sys:String>
+
+    <!-- DataGrid Columns -->
+    <sys:String x:Key="Col_NodeName">Node Name</sys:String>
+    <sys:String x:Key="Col_Status">Status</sys:String>
+    <sys:String x:Key="Col_Region">Region</sys:String>
+    <sys:String x:Key="Col_Average">Average</sys:String>
+    <sys:String x:Key="Col_Peak">Peak</sys:String>
+    <sys:String x:Key="Col_Received">Received</sys:String>
+    <sys:String x:Key="Col_IPv4">IPv4</sys:String>
+    <sys:String x:Key="Col_Response">Response</sys:String>
+    <sys:String x:Key="Col_IPv6">IPv6</sys:String>
+    <sys:String x:Key="Col_Details">Details</sys:String>
+
+    <!-- Status Bar -->
+    <sys:String x:Key="Status_Init">Please Subscribe.</sys:String>
+
+</ResourceDictionary>
