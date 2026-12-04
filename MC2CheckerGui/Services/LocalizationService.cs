@@ -13,28 +13,30 @@ namespace MC2CheckerGui.Services
         /// </summary>
         public static void SetLanguage(string langCode)
         {
+            if (string.IsNullOrWhiteSpace(langCode))
+            {
+                langCode = "ja";
+            }
+
             var mergedDicts = Application.Current.Resources.MergedDictionaries;
 
-            // 既存の言語辞書（ベースとなる en 以外）を削除
-            var oldDict = mergedDicts.FirstOrDefault(d =>
-                d.Source != null &&
-                d.Source.OriginalString.StartsWith(LangDictPrefix, StringComparison.OrdinalIgnoreCase) &&
-                !d.Source.OriginalString.Equals("Resources/Strings.en.xaml", StringComparison.OrdinalIgnoreCase));
+            // 既存の言語辞書（Resources/Strings.*.xaml）をすべて削除
+            var oldDicts = mergedDicts
+                .Where(d => d.Source != null &&
+                            d.Source.OriginalString.StartsWith(LangDictPrefix, StringComparison.OrdinalIgnoreCase))
+                .ToList();
 
-            if (oldDict != null)
+            foreach (var old in oldDicts)
             {
-                mergedDicts.Remove(oldDict);
+                mergedDicts.Remove(old);
             }
 
-            // 英語以外が指定された場合は上書き辞書を追加（後ろに追加すると優先される）
-            if (!string.Equals(langCode, "en", StringComparison.OrdinalIgnoreCase))
+            // 指定された言語（en / ja / zh）の辞書を追加
+            var newDict = new ResourceDictionary
             {
-                var newDict = new ResourceDictionary
-                {
-                    Source = new Uri($"Resources/Strings.{langCode}.xaml", UriKind.Relative)
-                };
-                mergedDicts.Add(newDict);
-            }
+                Source = new Uri($"Resources/Strings.{langCode}.xaml", UriKind.Relative)
+            };
+            mergedDicts.Add(newDict);
         }
 
         /// <summary>

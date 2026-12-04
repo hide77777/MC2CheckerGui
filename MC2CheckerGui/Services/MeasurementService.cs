@@ -20,6 +20,7 @@ namespace MC2CheckerGui.Services;
 public static class MeasurementService
 {
     public const double BurstDurationSeconds = 5.0;
+    public delegate void SpeedProgressCallback(double avgMbs, double peakMbs, double totalMb);
     public const double DirectMaxTimeSeconds = 12.0;
     public const double YtMaxDurationSeconds = 5.0;
     public const long YtTargetMaxBytes = 55L * 1024 * 1024;
@@ -75,7 +76,6 @@ public static class MeasurementService
             }
             catch
             {
-                // 片側プロトコル非対応・タイムアウト時は失敗扱い
             }
             return (false, "-", 0);
         }
@@ -90,95 +90,430 @@ public static class MeasurementService
         if (v4.Ok && v6.Ok)
         {
             return ("OK", v4.Ms, v6.Ms, 0.004,
-                $"v4: {v4.Ms:F0} ms / v6: {v6.Ms:F0} ms",
+                LocalizationService.Format("Detail_DualOkFmt", v4.Ms, v6.Ms),
                 v4.Ip,
                 v6.Ip);
         }
         if (v4.Ok)
         {
             return ("OK", v4.Ms, null, 0.002,
-                $"v4応答 {v4.Ms:F0} ms (v6不可)",
+                LocalizationService.Format("Detail_DualV4OnlyFmt", v4.Ms),
                 v4.Ip,
                 "-");
         }
         if (v6.Ok)
         {
             return ("OK", null, v6.Ms, 0.002,
-                $"v6応答 {v6.Ms:F0} ms (v4不可)",
+                LocalizationService.Format("Detail_DualV6OnlyFmt", v6.Ms),
                 "-",
                 v6.Ip);
         }
 
-        return ("DEAD", null, null, 0, "IPv4 / IPv6 ともに応答なし", "-", "-");
+        return ("DEAD", null, null, 0, LocalizationService.Get("Detail_DualDead"), "-", "-");
     }
 
     /// <summary>
-    /// Google全般（Google検索、Gmail、Gemini、Google CDN）への総合アクセス速度と応答性を計測
+    /// Google CDN への省データ（3並列・最大 10MB / 3.0秒）実効帯域＆初期応答速度テスト
     /// </summary>
-    private static async Task<(long AvgLatencyMs, double SpeedMbps, string Detail)> MeasureGoogleSpeedAsync(
-        HttpClient client,
-        string primaryUrl,
-        CancellationToken ct)
+    public static async Task<(bool Ok, double AvgLatencyMs, double AvgMbs, double PeakMbs, double TotalMb, string Detail)>
+        MeasureGoogleSpeedAsync(
+            HttpClient client,
+            string primaryUrl,
+            CancellationToken ct)
     {
-        // 計測対象とするGoogle主要サービス群（1つ目はUIのテキストボックスURLを使用）
-        var targets = new[]
-        {
-        string.IsNullOrWhiteSpace(primaryUrl) ? "https://www.google.com/" : primaryUrl.Trim(),
-        "https://mail.google.com/",
-        "https://gemini.google.com/app",
-        "https://www.gstatic.com/generate_204"
-    };
+        bool isDefaultGoogle = string.IsNullOrWhiteSpace(primaryUrl)
+            || primaryUrl.Trim().TrimEnd('/').Equals("https://www.google.com", StringComparison.OrdinalIgnoreCase);
 
-        var latencies = new List<long>();
+        string targetUrl = isDefaultGoogle
+            ? "https://dl.google.com/chrome/install/ChromeStandaloneSetup64.exe"
+            : primaryUrl.Trim();
+
+        const int Concurrency = 3;
+        const long TargetMaxBytes = 10L * 1024 * 1024;
+        const double MaxSampleSec = 3.0;
+        const double WarmupSec = 0.45;
+
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        linkedCts.CancelAfter(TimeSpan.FromSeconds(8.0));
+        var token = linkedCts.Token;
+
         long totalBytes = 0;
-        long totalTransferMs = 0;
+        long warmupBytes = 0;
+        double firstTtfbMs = 0;
+        var swTotal = Stopwatch.StartNew();
+        Stopwatch? swDl = null;
+        var lockObj = new object();
 
-        foreach (var url in targets.Distinct())
+        var tasks = Enumerable.Range(0, Concurrency).Select(async _ =>
         {
             try
             {
-                var sw = Stopwatch.StartNew();
-                using var req = new HttpRequestMessage(HttpMethod.Get, url);
-                using var res = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
-
-                // 最初の応答（TTFB）を記録
-                long ttfb = sw.ElapsedMilliseconds;
-                latencies.Add(ttfb);
-
-                // レスポンスボディがある場合は転送速度も加算
-                byte[] data = await res.Content.ReadAsByteArrayAsync(ct);
-                sw.Stop();
-
-                if (data.Length > 0)
+                using var req = new HttpRequestMessage(HttpMethod.Get, targetUrl);
+                using var res = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token);
+                if (!res.IsSuccessStatusCode)
                 {
-                    totalBytes += data.Length;
-                    totalTransferMs += Math.Max(sw.ElapsedMilliseconds, 1);
+                    return;
+                }
+
+                lock (lockObj)
+                {
+                    if (swDl == null)
+                    {
+                        firstTtfbMs = Math.Round(swTotal.Elapsed.TotalMilliseconds, 0);
+                        swDl = Stopwatch.StartNew();
+                    }
+                }
+
+                await using var stream = await res.Content.ReadAsStreamAsync(token);
+                var buffer = new byte[65536];
+
+                while (!token.IsCancellationRequested)
+                {
+                    if (swDl != null && swDl.Elapsed.TotalSeconds >= MaxSampleSec)
+                    {
+                        linkedCts.Cancel();
+                        break;
+                    }
+
+                    int read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), token);
+                    if (read <= 0) break;
+
+                    long currentTotal = Interlocked.Add(ref totalBytes, read);
+                    if (swDl != null && swDl.Elapsed.TotalSeconds <= WarmupSec)
+                    {
+                        Interlocked.Add(ref warmupBytes, read);
+                    }
+
+                    if (currentTotal >= TargetMaxBytes)
+                    {
+                        linkedCts.Cancel();
+                        break;
+                    }
                 }
             }
             catch
             {
-                // 個別サービスのタイムアウト・到達不可はスキップして他の計測を継続
+            }
+        }).ToArray();
+
+        double peakMbs = 0;
+        var monitorTask = Task.Run(async () =>
+        {
+            long prevBytes = 0;
+            double prevSec = 0;
+            while (!tasks.All(t => t.IsCompleted) && !token.IsCancellationRequested)
+            {
+                try
+                {
+                    await Task.Delay(100, token).ConfigureAwait(false);
+                }
+                catch
+                {
+                    break;
+                }
+
+                if (swDl == null) continue;
+
+                double curSec = swDl.Elapsed.TotalSeconds;
+                double dt = curSec - prevSec;
+                long curBytes = Interlocked.Read(ref totalBytes);
+                if (dt >= 0.08 && curBytes > prevBytes)
+                {
+                    double sample = ((curBytes - prevBytes) / 1048576.0) / dt;
+                    if (sample > peakMbs) peakMbs = sample;
+                    prevBytes = curBytes;
+                    prevSec = curSec;
+                }
+            }
+        });
+
+        try
+        {
+            await Task.WhenAll(tasks);
+            await monitorTask;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch { }
+
+        long finalBytes = Interlocked.Read(ref totalBytes);
+        if (finalBytes > 65536 && swDl != null)
+        {
+            double dlSec = Math.Max(swDl.Elapsed.TotalSeconds, 0.05);
+            double totalMb = Math.Round(finalBytes / 1048576.0, 2);
+
+            double avgMbs;
+            if (dlSec > WarmupSec + 0.15 && finalBytes > warmupBytes)
+            {
+                double effectiveBytes = finalBytes - warmupBytes;
+                double effectiveSec = dlSec - WarmupSec;
+                avgMbs = Math.Round((effectiveBytes / 1048576.0) / effectiveSec, 2);
+            }
+            else
+            {
+                avgMbs = Math.Round((finalBytes / 1048576.0) / dlSec, 2);
+            }
+
+            double peakOut = Math.Round(Math.Max(peakMbs, avgMbs), 2);
+            string detail = LocalizationService.Format("Detail_GoogleSpeedFmt", firstTtfbMs, dlSec, totalMb);
+            return (true, firstTtfbMs, avgMbs, peakOut, totalMb, detail);
+        }
+
+        return (false, 0, 0, 0, 0, LocalizationService.Get("Detail_ConnTimeout"));
+    }
+
+    /// <summary>
+    /// Twitter (X) のサイトアクセス(x.com)・画像(pbs.twimg.com)・動画(video.twimg.com)の応答＆ダウンロード速度テスト
+    /// </summary>
+    public sealed record TwitterTierMetric(
+        bool Ok,
+        double AvgMbs,
+        double PeakMbs,
+        double TotalMb,
+        double? TtfbMs,
+        string IpVersion,
+        string IpAddress,
+        string Detail);
+
+    /// <summary>
+    /// Twitter (X) の ①サイトアクセス(x.com) ②画像(pbs.twimg.com) ③動画(video.twimg.com) を個別に計測
+    /// </summary>
+    public static async Task<(TwitterTierMetric Site, TwitterTierMetric Image, TwitterTierMetric Video)>
+        MeasureTwitterThreeTierAsync(
+            HttpClient speedClient,
+            HttpClient apiClient,
+            int localApiPort,
+            string nodeName,
+            string primaryUrl,
+            CancellationToken ct,
+            SpeedProgressCallback? onSiteProgress = null,
+            SpeedProgressCallback? onImgProgress = null,
+            SpeedProgressCallback? onVidProgress = null)
+    {
+        const string defaultSiteUrl = "https://x.com/robots.txt";
+
+        string[] defaultImgUrls =
+        [
+            "https://pbs.twimg.com/media/HW8EzXvbsAI8r_o?format=png&name=4096x4096",
+            "https://pbs.twimg.com/media/HW8EzXrbsAcohRR?format=png&name=4096x4096",
+            "https://pbs.twimg.com/media/HYfzftub0AAtzUC?format=png&name=4096x4096"
+        ];
+
+        string[] defaultVidUrls =
+        [
+            "https://video.twimg.com/amplify_video/2110704990339678208/vid/avc1/45000/48000/3840x2160/MosYI3ZbZzfdOyTd.m4s",
+            "https://video.twimg.com/amplify_video/2110704990339678208/vid/avc1/48000/51000/3840x2160/ovdSqTKEC_68V5TT.m4s",
+            "https://video.twimg.com/amplify_video/2110704990339678208/vid/avc1/24000/27000/3840x2160/OpsmOIAcdAVOsgZq.m4s"
+        ];
+
+        string trimmedInput = primaryUrl?.Trim() ?? "";
+        bool isCustomVidUrl = !string.IsNullOrWhiteSpace(trimmedInput)
+            && trimmedInput.Contains("video.twimg.com", StringComparison.OrdinalIgnoreCase);
+
+        string[] vidUrls = isCustomVidUrl ? [trimmedInput, trimmedInput, trimmedInput] : defaultVidUrls;
+
+        async Task<TwitterTierMetric> MeasureBurstCdnAsync(
+            string[] urls,
+            long targetMaxBytes,
+            double maxSampleSec,
+            double warmupSec,
+            string detailKeyFmt,
+            SpeedProgressCallback? onProgress)
+        {
+            using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            linkedCts.CancelAfter(TimeSpan.FromSeconds(3.5));
+            var token = linkedCts.Token;
+
+            long totalBytes = 0;
+            long warmupBytes = 0;
+            double firstTtfbMs = 0;
+            int lastHttpError = 0;
+            var swTotal = Stopwatch.StartNew();
+            Stopwatch? swDl = null;
+            var lockObj = new object();
+            Task<(string IpVersion, string IpAddress)>? ipTask = null;
+
+            var tasks = urls.Select(async targetUrl =>
+            {
+                try
+                {
+                    using var req = new HttpRequestMessage(HttpMethod.Get, targetUrl);
+                    using var res = await speedClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token);
+                    if (!res.IsSuccessStatusCode)
+                    {
+                        Interlocked.CompareExchange(ref lastHttpError, (int)res.StatusCode, 0);
+                        return;
+                    }
+
+                    lock (lockObj)
+                    {
+                        if (swDl == null)
+                        {
+                            firstTtfbMs = Math.Round(swTotal.Elapsed.TotalMilliseconds, 0);
+                            swDl = Stopwatch.StartNew();
+                            ipTask = Task.Run(() => DetectTestedIpInfoAsync(apiClient, localApiPort, nodeName, token), token);
+                        }
+                    }
+
+                    await using var stream = await res.Content.ReadAsStreamAsync(token);
+                    var buffer = new byte[65536];
+
+                    while (!token.IsCancellationRequested)
+                    {
+                        if (swDl != null && swDl.Elapsed.TotalSeconds >= maxSampleSec)
+                        {
+                            linkedCts.Cancel();
+                            break;
+                        }
+
+                        int read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), token);
+                        if (read <= 0) break;
+
+                        long cur = Interlocked.Add(ref totalBytes, read);
+                        if (swDl != null && swDl.Elapsed.TotalSeconds <= warmupSec)
+                        {
+                            Interlocked.Add(ref warmupBytes, read);
+                        }
+
+                        if (cur >= targetMaxBytes)
+                        {
+                            linkedCts.Cancel();
+                            break;
+                        }
+                    }
+                }
+                catch { }
+            }).ToArray();
+
+            double peakMbs = 0;
+            var monitorTask = Task.Run(async () =>
+            {
+                long prevBytes = 0;
+                double prevSec = 0;
+                while (!tasks.All(t => t.IsCompleted) && !token.IsCancellationRequested)
+                {
+                    // 0.2秒（200ms）ごとにピーク計測＆UIリフレッシュ通知
+                    try { await Task.Delay(200, token).ConfigureAwait(false); }
+                    catch { break; }
+
+                    if (swDl == null) continue;
+
+                    double curSec = swDl.Elapsed.TotalSeconds;
+                    double dt = curSec - prevSec;
+                    long curBytes = Interlocked.Read(ref totalBytes);
+                    long curWarmup = Interlocked.Read(ref warmupBytes);
+
+                    if (dt >= 0.05 && curBytes > prevBytes)
+                    {
+                        double sample = ((curBytes - prevBytes) / 1048576.0) / dt;
+                        if (sample > peakMbs) peakMbs = sample;
+                        prevBytes = curBytes;
+                        prevSec = curSec;
+                    }
+
+                    if (curBytes > 0 && curSec > 0.05)
+                    {
+                        double curTotalMb = Math.Round(curBytes / 1048576.0, 2);
+                        double curAvgMbs = (curSec > warmupSec + 0.12 && curBytes > curWarmup)
+                            ? Math.Round(((curBytes - curWarmup) / 1048576.0) / (curSec - warmupSec), 2)
+                            : Math.Round((curBytes / 1048576.0) / curSec, 2);
+                        double curPeakMbs = Math.Round(Math.Max(peakMbs, curAvgMbs), 2);
+
+                        onProgress?.Invoke(curAvgMbs, curPeakMbs, curTotalMb);
+                    }
+                }
+            });
+
+            try
+            {
+                await Task.WhenAll(tasks);
+                await monitorTask;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch { }
+
+            long finalBytes = Interlocked.Read(ref totalBytes);
+            if (finalBytes > 1024 && swDl != null)
+            {
+                var (ipVer, ipAddr) = ipTask != null ? await ipTask : ("-", "-");
+                double dlSec = Math.Max(swDl.Elapsed.TotalSeconds, 0.05);
+                double totalMb = Math.Round(finalBytes / 1048576.0, 2);
+                double avgMbs = (dlSec > warmupSec + 0.12 && finalBytes > warmupBytes)
+                    ? Math.Round(((finalBytes - warmupBytes) / 1048576.0) / (dlSec - warmupSec), 2)
+                    : Math.Round((finalBytes / 1048576.0) / dlSec, 2);
+
+                double peakOut = Math.Round(Math.Max(peakMbs, avgMbs), 2);
+                string detail = LocalizationService.Format(detailKeyFmt, firstTtfbMs, dlSec);
+                return new TwitterTierMetric(true, avgMbs, peakOut, totalMb, firstTtfbMs, ipVer, ipAddr, detail);
+            }
+
+            if (lastHttpError > 0)
+            {
+                return new TwitterTierMetric(false, 0, 0, 0, null, "-", "-", $"HTTP {lastHttpError}");
+            }
+
+            return new TwitterTierMetric(false, 0, 0, 0, null, "-", "-", LocalizationService.Get("Detail_ConnTimeout"));
+        }
+
+        async Task<TwitterTierMetric> MeasureSiteAsync()
+        {
+            using var siteCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            siteCts.CancelAfter(TimeSpan.FromSeconds(2.5));
+            var token = siteCts.Token;
+
+            var swTotal = Stopwatch.StartNew();
+            try
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Get, defaultSiteUrl);
+                using var resp = await speedClient.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token);
+                int code = (int)resp.StatusCode;
+                double ttfbMs = Math.Round(swTotal.Elapsed.TotalMilliseconds, 0);
+
+                if (code is < 200 or >= 400)
+                {
+                    return new TwitterTierMetric(false, 0, 0, 0, null, "-", "-", LocalizationService.Format("Detail_TwSiteNgFmt", code));
+                }
+
+                await using var stream = await resp.Content.ReadAsStreamAsync(token);
+                var buffer = new byte[4096];
+                long totalBytes = 0;
+                var swDl = Stopwatch.StartNew();
+                while (!token.IsCancellationRequested)
+                {
+                    int read = await stream.ReadAsync(buffer.AsMemory(0, buffer.Length), token);
+                    if (read <= 0) break;
+                    totalBytes += read;
+                }
+
+                double dlSec = Math.Max(swDl.Elapsed.TotalSeconds, 0.01);
+                double totalMb = Math.Round(totalBytes / 1048576.0, 2);
+                double avgMbs = totalBytes > 0 ? Math.Round((totalBytes / 1048576.0) / dlSec, 2) : 0;
+                string detail = LocalizationService.Format("Detail_TwSiteOkFmt", code, ttfbMs);
+                return new TwitterTierMetric(true, avgMbs, avgMbs, totalMb, ttfbMs, "-", "-", detail);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch
+            {
+                return new TwitterTierMetric(false, 0, 0, 0, null, "-", "-", LocalizationService.Get("Detail_ConnTimeout"));
             }
         }
 
-        if (latencies.Count == 0)
-        {
-            return (-1, 0, "Timeout / Unreachable");
-        }
+        var siteResult = await MeasureSiteAsync();
+        if (siteResult.Ok) onSiteProgress?.Invoke(siteResult.AvgMbs, siteResult.PeakMbs, siteResult.TotalMb);
 
-        long avgLatency = (long)latencies.Average();
-        double speedMbps = totalTransferMs > 0
-            ? Math.Round((totalBytes * 8.0 / 1_000_000.0) / (totalTransferMs / 1000.0), 2)
-            : 0;
+        var imgResult = await MeasureBurstCdnAsync(defaultImgUrls, 4L * 1024 * 1024, 1.3, 0.25, "Detail_TwImgOkFmt", onImgProgress);
+        var vidResult = await MeasureBurstCdnAsync(vidUrls, 6L * 1024 * 1024, 1.5, 0.30, "Detail_TwVidOkFmt", onVidProgress);
 
-        string detail = $"{latencies.Count}/{targets.Length} OK (Avg {avgLatency}ms)";
-        return (avgLatency, speedMbps, detail);
+        return (siteResult, imgResult, vidResult);
     }
 
     // === 1. YouTube 送中判定 ===
     public static async Task<(string Status, string GlCode, string Detail, double TotalMb)>
         CheckYouTubeRegionAsync(HttpClient checkClient, string ytRegionUrl, CancellationToken ct)
     {
+        string unknown = LocalizationService.Get("Detail_Unknown");
         try
         {
             using var resp = await checkClient.GetAsync(ytRegionUrl, ct);
@@ -190,7 +525,7 @@ public static class MeasurementService
 
             var glMatch = GlRegex1.Match(html);
             if (!glMatch.Success) glMatch = GlRegex2.Match(html);
-            var glCode = glMatch.Success ? glMatch.Groups[1].Value : "不明";
+            var glCode = glMatch.Success ? glMatch.Groups[1].Value : unknown;
 
             var isCn = glCode == "CN"
                 || html.Contains("not available in your area", StringComparison.OrdinalIgnoreCase)
@@ -199,9 +534,9 @@ public static class MeasurementService
                 || finalUrl.Contains("unsupported", StringComparison.OrdinalIgnoreCase)
                 || httpCode == 403;
 
-            if (isCn) return ("CN", glCode, $"送中確定 (GL={glCode})", totalMb);
-            if (glCode != "不明" && httpCode == 200) return ("OK", glCode, $"地域 = {glCode}", totalMb);
-            return ("CN", glCode, $"制限 / HTTP {httpCode} / GL={glCode}", totalMb);
+            if (isCn) return ("CN", glCode, LocalizationService.Format("Detail_YtCnFmt", glCode), totalMb);
+            if (glCode != unknown && httpCode == 200) return ("OK", glCode, LocalizationService.Format("Detail_YtOkFmt", glCode), totalMb);
+            return ("CN", glCode, LocalizationService.Format("Detail_YtRestrictedFmt", httpCode, glCode), totalMb);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -209,7 +544,7 @@ public static class MeasurementService
         }
         catch
         {
-            return ("DEAD", "-", "接続不可 / タイムアウト", 0);
+            return ("DEAD", "-", LocalizationService.Get("Detail_ConnTimeout"), 0);
         }
     }
 
@@ -217,6 +552,7 @@ public static class MeasurementService
     public static async Task<(string Status, string Country, string Detail, double TotalMb)>
         CheckGeminiUnlockAsync(HttpClient checkClient, string geminiUrl, CancellationToken ct)
     {
+        string unknown = LocalizationService.Get("Detail_Unknown");
         try
         {
             using var resp = await checkClient.GetAsync(geminiUrl, ct);
@@ -228,14 +564,14 @@ public static class MeasurementService
 
             var m = GeminiCountryRegex1.Match(html);
             if (!m.Success) m = GeminiCountryRegex2.Match(html);
-            var country = m.Success ? m.Groups[1].Value : "不明";
+            var country = m.Success ? m.Groups[1].Value : unknown;
 
             if (finalUrl.Contains("consent.google.com", StringComparison.OrdinalIgnoreCase))
             {
-                return ("OK", country, $"同意画面リダイレクト (地域: {country} / HTTP {httpCode})", totalMb);
+                return ("OK", country, LocalizationService.Format("Detail_GemConsentFmt", country, httpCode), totalMb);
             }
 
-            bool isBlockedCountry = country != "不明" && GeminiBlockedCountries.Contains(country);
+            bool isBlockedCountry = country != unknown && GeminiBlockedCountries.Contains(country);
             bool isUnsupportedPage =
                 finalUrl.Contains("unsupported", StringComparison.OrdinalIgnoreCase) ||
                 finalUrl.Contains("google.com/gemini/faq", StringComparison.OrdinalIgnoreCase) ||
@@ -245,15 +581,15 @@ public static class MeasurementService
 
             if (isBlockedCountry || isUnsupportedPage || httpCode == 403)
             {
-                return ("NG", country, $"非対応地域 (地域: {country} / HTTP {httpCode})", totalMb);
+                return ("NG", country, LocalizationService.Format("Detail_GemUnsupportedFmt", country, httpCode), totalMb);
             }
 
-            if (httpCode == 200 && country != "不明")
+            if (httpCode == 200 && country != unknown)
             {
-                return ("OK", country, $"アンロック済 (地域: {country})", totalMb);
+                return ("OK", country, LocalizationService.Format("Detail_GemUnlockedFmt", country), totalMb);
             }
 
-            return ("NG", country, $"判定不可 (地域: {country} / HTTP {httpCode})", totalMb);
+            return ("NG", country, LocalizationService.Format("Detail_GemUndeterminedFmt", country, httpCode), totalMb);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -261,11 +597,11 @@ public static class MeasurementService
         }
         catch
         {
-            return ("DEAD", "-", "接続不可 / タイムアウト", 0);
+            return ("DEAD", "-", LocalizationService.Get("Detail_ConnTimeout"), 0);
         }
     }
 
-    // === 3. 直接ダウンロード速度計測 (GitHub / Cloudflare / Gemini速度 / カスタムURL) ===
+    // === 3. 直接ダウンロード速度計測 ===
     public static async Task<(bool Ok, double AvgMbs, double PeakMbs, double TotalMb, double LatencySec, double DlTimeSec, string ErrorDetail, string IpVersion, string IpAddress)>
         MeasureDirectDownloadAsync(
             HttpClient client,
@@ -289,7 +625,7 @@ public static class MeasurementService
         double peakMbs = 0;
         double latencySec = 0;
         string ipVer = "IPv4";
-        string ipAddr = "接続終了済";
+        string ipAddr = LocalizationService.Get("Detail_ConnClosed");
 
         Task<(string IpVersion, string IpAddress)>? ipTask = null;
 
@@ -304,7 +640,6 @@ public static class MeasurementService
                 return (false, 0, 0, 0, 0, 0, $"HTTP {(int)resp.StatusCode}", "-", "-");
             }
 
-            // ストリーム受信を待たせないよう、バックグラウンドで並行して IP を取得
             ipTask = Task.Run(() => DetectTestedIpInfoAsync(apiClient, localApiPort, nodeName, token), token);
 
             latencySec = swTotal.Elapsed.TotalSeconds;
@@ -353,10 +688,9 @@ public static class MeasurementService
             return (true, avgMbs, peakOut, totalMb, Math.Round(latencySec, 2), Math.Round(dlSec, 2), "", ipVer, ipAddr);
         }
 
-        return (false, 0, 0, 0, 0, 0, "タイムアウト / 応答不良", "-", "-");
+        return (false, 0, 0, 0, 0, 0, LocalizationService.Get("Detail_DirectTimeout"), "-", "-");
     }
 
-    // === 4. YouTube (yt-dlp) 5秒間バースト速度計測 ===
     // === 4. YouTube (yt-dlp) 5秒間バースト速度計測 ===
     public static async Task<(bool Ok, double AvgMbs, double PeakMbs, double TotalMb)>
         MeasureYtDlpBurstAsync(
@@ -364,7 +698,8 @@ public static class MeasurementService
             int localProxyPort,
             string videoUrl,
             CancellationToken ct,
-            Action<double, double, double>? onProgress = null)
+            Action<double, double, double>? onProgress = null,
+            Action<string>? onStage = null)
     {
         var psi = new ProcessStartInfo
         {
@@ -380,13 +715,15 @@ public static class MeasurementService
         psi.ArgumentList.Add("--no-playlist");
         psi.ArgumentList.Add("--no-part");
         psi.ArgumentList.Add("--no-cache-dir");
+        psi.ArgumentList.Add("--no-check-certificates");
         psi.ArgumentList.Add("--newline");
+        // ※ "-f", "best[ext=mp4]/best" は YouTube 側で非対応となり即エラー終了するため削除
         psi.ArgumentList.Add("-N");
         psi.ArgumentList.Add("4");
         psi.ArgumentList.Add("--proxy");
         psi.ArgumentList.Add($"http://127.0.0.1:{localProxyPort}");
         psi.ArgumentList.Add("--socket-timeout");
-        psi.ArgumentList.Add("5");
+        psi.ArgumentList.Add("8");
         psi.ArgumentList.Add("-o");
         psi.ArgumentList.Add("-");
         psi.ArgumentList.Add(videoUrl);
@@ -394,7 +731,9 @@ public static class MeasurementService
         using var proc = new Process { StartInfo = psi };
         try
         {
+            onStage?.Invoke(LocalizationService.Get("Stage_YtDlpStarting"));
             if (!proc.Start()) return (false, 0, 0, 0);
+            onStage?.Invoke(LocalizationService.Get("Stage_YtConnecting"));
         }
         catch
         {
@@ -427,6 +766,7 @@ public static class MeasurementService
                 {
                     var line = await proc.StandardError.ReadLineAsync(ct);
                     if (line == null) break;
+
                     var m = progressRegex.Match(line);
                     if (m.Success && double.TryParse(m.Groups["speed"].Value, System.Globalization.CultureInfo.InvariantCulture, out double val))
                     {
@@ -439,6 +779,30 @@ public static class MeasurementService
                             _ => 0
                         };
                         if (mbs > reportedPeakMbs) reportedPeakMbs = mbs;
+                        continue;
+                    }
+
+                    if (Interlocked.Read(ref totalBytes) == 0)
+                    {
+                        if (line.Contains("Downloading webpage", StringComparison.OrdinalIgnoreCase))
+                            onStage?.Invoke(LocalizationService.Get("Stage_YtFetchingPage"));
+                        else if (line.Contains("player API JSON", StringComparison.OrdinalIgnoreCase))
+                            onStage?.Invoke(LocalizationService.Get("Stage_YtFetchingApi"));
+                        else if (line.Contains("m3u8 information", StringComparison.OrdinalIgnoreCase))
+                            onStage?.Invoke(LocalizationService.Get("Stage_YtFetchingM3u8"));
+                        else if (line.Contains("Downloading 1 format", StringComparison.OrdinalIgnoreCase))
+                        {
+                            int idx = line.IndexOf(':');
+                            string fmt = idx >= 0 ? line[(idx + 1)..].Trim() : "";
+                            onStage?.Invoke(LocalizationService.Format("Stage_YtFormatFmt", fmt));
+                        }
+                        else if (line.Contains("[download] Destination:", StringComparison.OrdinalIgnoreCase))
+                            onStage?.Invoke(LocalizationService.Get("Stage_YtConnectingCdn"));
+                        else if (line.Contains("ERROR:", StringComparison.OrdinalIgnoreCase))
+                        {
+                            int idx = line.IndexOf("ERROR:", StringComparison.OrdinalIgnoreCase);
+                            onStage?.Invoke(line[idx..].Trim());
+                        }
                     }
                 }
             }
@@ -468,7 +832,7 @@ public static class MeasurementService
                         prevBytes = curBytes;
                         prevTime = 0;
                     }
-                    else if (totalSw.Elapsed.TotalSeconds >= 6.0)
+                    else if (totalSw.Elapsed.TotalSeconds >= 12.0)
                     {
                         break;
                     }
@@ -541,7 +905,7 @@ public static class MeasurementService
         var linkMatch = TgLinkRegex.Match(messageUrl);
         if (!linkMatch.Success)
         {
-            return (false, 0, 0, 0, 0, 0, "URL形式エラー (例: https://t.me/チャンネル名/メッセージID)");
+            return (false, 0, 0, 0, 0, 0, LocalizationService.Get("Detail_TgUrlInvalid"));
         }
 
         string channelUsername = linkMatch.Groups[1].Value;
@@ -556,8 +920,8 @@ public static class MeasurementService
             "api_hash" => apiHash,
             "phone_number" => phone,
             "session_pathname" => tgSessionPath,
-            "verification_code" => promptCallback("Telegram 認証コード", "Telegram アプリに届いた認証コードを入力してください:"),
-            "password" => promptCallback("Telegram 2段階認証", "2段階認証パスワードを入力してください:"),
+            "verification_code" => promptCallback(LocalizationService.Get("Tg_CodeTitle"), LocalizationService.Get("Tg_CodePrompt")),
+            "password" => promptCallback(LocalizationService.Get("Tg_2faTitle"), LocalizationService.Get("Tg_2faPrompt")),
             _ => null
         };
 
@@ -566,9 +930,9 @@ public static class MeasurementService
         {
             try
             {
-                onStatus?.Invoke($"SOCKS5接続中 ({host}:{port})...");
+                onStatus?.Invoke(LocalizationService.Format("Status_TgSocksConnectingFmt", host, port));
                 var tcp = await ConnectSocks5Async("127.0.0.1", localProxyPort, host, port, ct);
-                onStatus?.Invoke($"接続完了 ({host}) / MTProtoハンドシェイク中...");
+                onStatus?.Invoke(LocalizationService.Format("Status_TgHandshakeFmt", host));
                 return tcp;
             }
             catch (Exception ex) when (!ct.IsCancellationRequested && !host.Contains(':'))
@@ -576,9 +940,9 @@ public static class MeasurementService
                 string? ipv6Host = MapTelegramIpv4ToIpv6(host);
                 if (!string.IsNullOrEmpty(ipv6Host))
                 {
-                    onStatus?.Invoke($"IPv4接続失敗 ({ex.Message}) → IPv6に接続中 ([{ipv6Host}]:{port})...");
+                    onStatus?.Invoke(LocalizationService.Format("Status_TgIpv6FallbackFmt", ex.Message, ipv6Host, port));
                     var tcp6 = await ConnectSocks5Async("127.0.0.1", localProxyPort, ipv6Host, port, ct);
-                    onStatus?.Invoke($"IPv6接続完了 ([{ipv6Host}]) / MTProtoハンドシェイク中...");
+                    onStatus?.Invoke(LocalizationService.Format("Status_TgIpv6HandshakeFmt", ipv6Host));
                     return tcp6;
                 }
                 throw;
@@ -591,34 +955,33 @@ public static class MeasurementService
             using var loginCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             loginCts.CancelAfter(TimeSpan.FromSeconds(4));
 
-            onStatus?.Invoke("Telegramログイン確認中...");
+            onStatus?.Invoke(LocalizationService.Get("Status_TgCheckingLogin"));
             await client.LoginUserIfNeeded().WaitAsync(loginCts.Token);
 
             double latencySec = Math.Round(swConnect.Elapsed.TotalSeconds, 2);
 
-            onStatus?.Invoke($"メッセージ取得中 ({channelUsername}/{messageId})...");
+            onStatus?.Invoke(LocalizationService.Format("Status_TgFetchingMsgFmt", channelUsername, messageId));
             var resolved = await client.Contacts_ResolveUsername(channelUsername).WaitAsync(loginCts.Token);
             if (resolved.Chat is not TL.Channel channel)
             {
-                return (false, 0, 0, 0, 0, 0, "公開チャンネルが見つかりません");
+                return (false, 0, 0, 0, 0, 0, LocalizationService.Get("Detail_TgChannelNotFound"));
             }
 
             var msgBase = await client.Channels_GetMessages(channel, new InputMessageID { id = messageId }).WaitAsync(loginCts.Token);
             var msg = msgBase.Messages.OfType<Message>().FirstOrDefault();
             if (msg?.media is not MessageMediaDocument { document: TL.Document doc })
             {
-                return (false, 0, 0, 0, 0, 0, "指定メッセージに動画・ファイルが含まれていません");
+                return (false, 0, 0, 0, 0, 0, LocalizationService.Get("Detail_TgNoMedia"));
             }
 
             using var burstStream = new BurstMeasureStream(BurstDurationSeconds, ct);
             try
             {
-                onStatus?.Invoke($"ダウンロード開始 (DC{doc.dc_id})...");
+                onStatus?.Invoke(LocalizationService.Format("Status_TgDownloadingFmt", doc.dc_id));
                 await client.DownloadFileAsync(doc, burstStream);
             }
             catch (BurstCompletedException)
             {
-                // 5秒経過による正常打ち切り
             }
 
             if (burstStream.TotalBytes > 102400)
@@ -630,7 +993,7 @@ public static class MeasurementService
                 return (true, avgMbs, peakMbs, totalMb, latencySec, doc.dc_id, "");
             }
 
-            return (false, 0, 0, 0, 0, doc.dc_id, "データ受信タイムアウト");
+            return (false, 0, 0, 0, 0, doc.dc_id, LocalizationService.Get("Detail_TgRecvTimeout"));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -638,11 +1001,11 @@ public static class MeasurementService
         }
         catch (OperationCanceledException)
         {
-            return (false, 0, 0, 0, 0, 0, "接続タイムアウト (IPv6非対応または応答なし)");
+            return (false, 0, 0, 0, 0, 0, LocalizationService.Get("Detail_TgConnTimeout"));
         }
         catch (Exception ex)
         {
-            return (false, 0, 0, 0, 0, 0, $"MTProtoエラー: {ex.Message}");
+            return (false, 0, 0, 0, 0, 0, LocalizationService.Format("Detail_TgMtprotoErrFmt", ex.Message));
         }
     }
 
@@ -698,7 +1061,7 @@ public static class MeasurementService
         string fallbackVer = nodeName.Contains("ipv6", StringComparison.OrdinalIgnoreCase) || nodeName.Contains("v6", StringComparison.OrdinalIgnoreCase)
             ? "IPv6"
             : "IPv4";
-        return (fallbackVer, "接続終了済");
+        return (fallbackVer, LocalizationService.Get("Detail_ConnClosed"));
     }
 
     private static string? MapTelegramIpv4ToIpv6(string ipv4Host) => ipv4Host switch
@@ -726,7 +1089,7 @@ public static class MeasurementService
             await stream.WriteAsync(new byte[] { 0x05, 0x01, 0x00 }, token);
             var greet = new byte[2];
             await stream.ReadExactlyAsync(greet, token);
-            if (greet[0] != 0x05 || greet[1] != 0x00) throw new IOException("SOCKS5 認証失敗");
+            if (greet[0] != 0x05 || greet[1] != 0x00) throw new IOException("SOCKS5 auth failed");
 
             var hostBytes = Encoding.UTF8.GetBytes(targetHost);
             var req = new byte[4 + 1 + hostBytes.Length + 2];
@@ -740,7 +1103,7 @@ public static class MeasurementService
 
             var resp = new byte[10];
             await stream.ReadExactlyAsync(resp.AsMemory(0, 4), token);
-            if (resp[1] != 0x00) throw new IOException($"SOCKS5 接続拒否 (0x{resp[1]:X2})");
+            if (resp[1] != 0x00) throw new IOException($"SOCKS5 connection rejected (0x{resp[1]:X2})");
 
             int addrLen = resp[3] switch { 0x01 => 4, 0x04 => 16, _ => 0 };
             if (resp[3] == 0x03)

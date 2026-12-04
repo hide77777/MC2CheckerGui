@@ -12,6 +12,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using MC2CheckerGui.Models;
+using MC2CheckerGui.Services;
 
 namespace MC2CheckerGui;
 
@@ -47,11 +48,11 @@ public partial class MainWindow
             Directory.CreateDirectory(ToolsDir);
             var json = JsonSerializer.Serialize(entered, new JsonSerializerOptions { WriteIndented = true });
             File.WriteAllText(TgConfigPath, json, new UTF8Encoding(false));
-            AppendLog($"Telegram 設定を保存しました: {TgConfigPath}");
+            AppendLog(LocalizationService.Format("Log_TgConfigSavedFmt", TgConfigPath));
         }
         catch (Exception ex)
         {
-            AppendLog($"Telegram 設定の保存エラー: {ex.Message}");
+            AppendLog(LocalizationService.Format("Log_TgConfigSaveErrFmt", ex.Message));
         }
 
         return entered;
@@ -65,7 +66,7 @@ public partial class MainWindow
 
         var win = new Window
         {
-            Title = "Telegram 初回設定",
+            Title = LocalizationService.Get("Tg_SetupTitle"),
             Width = 420,
             Height = 265,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
@@ -94,13 +95,13 @@ public partial class MainWindow
             return tb;
         }
 
-        var tbApiId = CreateInput("API ID (数字):", "my.telegram.org で取得した App api_id");
-        var tbApiHash = CreateInput("API Hash (32桁英数字):", "my.telegram.org で取得した App api_hash");
-        var tbPhone = CreateInput("電話番号 (国番号付き):", "例: +819012345678 / +8613800138000");
+        var tbApiId = CreateInput(LocalizationService.Get("Tg_ApiIdLabel"), LocalizationService.Get("Tg_ApiIdHint"));
+        var tbApiHash = CreateInput(LocalizationService.Get("Tg_ApiHashLabel"), LocalizationService.Get("Tg_ApiHashHint"));
+        var tbPhone = CreateInput(LocalizationService.Get("Tg_PhoneLabel"), LocalizationService.Get("Tg_PhoneHint"));
 
         var btnPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 4, 0, 0) };
-        var btnCancel = new Button { Content = "キャンセル", Width = 85, Margin = new Thickness(0, 0, 8, 0), IsCancel = true };
-        var btnOk = new Button { Content = "保存して開始", Width = 100, IsDefault = true };
+        var btnCancel = new Button { Content = LocalizationService.Get("Tg_BtnCancel"), Width = 85, Margin = new Thickness(0, 0, 8, 0), IsCancel = true };
+        var btnOk = new Button { Content = LocalizationService.Get("Tg_BtnSaveStart"), Width = 100, IsDefault = true };
 
         TelegramConfig? result = null;
         btnOk.Click += (_, _) =>
@@ -110,7 +111,7 @@ public partial class MainWindow
             var phone = tbPhone.Text.Trim();
             if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(hash) || string.IsNullOrEmpty(phone))
             {
-                MessageBox.Show(win, "3 項目すべて入力してください。", "入力不足", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(win, LocalizationService.Get("Tg_FillAllFields"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             result = new TelegramConfig(id, hash, phone);
@@ -170,18 +171,21 @@ public partial class MainWindow
 
         if (GridResults.SelectedItem is not MeasureResult selectedResult)
         {
-            MessageBox.Show("ノードの行を右クリックして選択してください。", "ノード未選択", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(LocalizationService.Get("Dlg_SelectRowRightClick"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
         var baseUrl = TxtRouterApiUrl.Text.Trim().TrimEnd('/');
         if (string.IsNullOrEmpty(baseUrl))
         {
-            MessageBox.Show("ルーターAPI の URL を入力してください。", "入力不足", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(LocalizationService.Get("Dlg_MissingRouterUrl"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
-        var rawNode = selectedResult.Node;
+        var targetResult = selectedResult.SubOrder == 0
+            ? selectedResult
+            : (_results.FirstOrDefault(r => r.Index == selectedResult.Index && r.SubOrder == 0) ?? selectedResult);
+        var rawNode = targetResult.Node;
         var label = menuItem.Header?.ToString() ?? groupName;
 
         try
@@ -203,12 +207,12 @@ public partial class MainWindow
             {
                 if (getResp.StatusCode == HttpStatusCode.Unauthorized)
                 {
-                    MessageBox.Show("認証エラー (401) です。ルーターの Secret を入力してください。", "認証エラー", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show(LocalizationService.Get("Dlg_RouterAuth401"), "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
                 if (getResp.StatusCode == HttpStatusCode.NotFound)
                 {
-                    MessageBox.Show($"ルーター側にグループ [{groupName}] が存在しません。", "グループ未検出", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    MessageBox.Show(LocalizationService.Format("Dlg_RouterGroupNotFoundFmt", groupName), "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return;
                 }
 
@@ -241,23 +245,22 @@ public partial class MainWindow
 
             if (resp.StatusCode == HttpStatusCode.Unauthorized)
             {
-                MessageBox.Show("認証エラー (401) です。ルーターの Secret を入力してください。", "認証エラー", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(LocalizationService.Get("Dlg_RouterAuth401"), "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             if (resp.StatusCode == HttpStatusCode.BadRequest)
             {
                 var errBody = await resp.Content.ReadAsStringAsync();
                 var sampleHint = groupNodes.Count > 0
-                    ? $"\n\n【ルーター側 [{groupName}] 内のノード例（計{groupNodes.Count}件）】\n・" + string.Join("\n・", groupNodes.Take(5))
+                    ? LocalizationService.Format("Dlg_RouterNodeSampleHeaderFmt", groupName, groupNodes.Count) + string.Join("\n• ", groupNodes.Take(5))
                     : "";
-                MessageBox.Show($"ルーター側でノードが見つからないか、グループ [{groupName}] に含まれていません。\n\n選択ノード: {rawNode}\n詳細: {errBody}{sampleHint}",
-                    "切替不可", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show(LocalizationService.Format("Dlg_RouterNodeNotFoundFmt", groupName, rawNode, errBody, sampleHint),
+                    "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
             resp.EnsureSuccessStatusCode();
 
-            // 右ペインの MC2ノードグループ一覧の表示を即座に同期（API再発火を防止）
             var matchedGroup = _routerGroups.FirstOrDefault(g =>
                 string.Equals(g.GroupName, groupName, StringComparison.OrdinalIgnoreCase) ||
                 g.GroupName.EndsWith(" " + groupName, StringComparison.OrdinalIgnoreCase));
@@ -268,7 +271,7 @@ public partial class MainWindow
                 try
                 {
                     matchedGroup.CurrentNode = targetNode;
-                    LblRouterGroupStatus.Text = $"切替済: [{matchedGroup.GroupName}] -> {targetNode}";
+                    LblRouterGroupStatus.Text = LocalizationService.Format("Status_RouterSwitchedFmt", matchedGroup.GroupName, targetNode);
                 }
                 finally
                 {
@@ -276,13 +279,13 @@ public partial class MainWindow
                 }
             }
 
-            LblStatus.Content = $"ルーター切替完了 [{label}]: {groupName} -> {targetNode}";
-            AppendLog($"ルーターノード変更 [{label}]: {groupName} -> {targetNode}");
+            LblStatus.Content = LocalizationService.Format("Status_RouterAssignDoneFmt", label, groupName, targetNode);
+            AppendLog(LocalizationService.Format("Log_RouterAssignFmt", label, groupName, targetNode));
         }
         catch (Exception ex)
         {
-            AppendLog($"ルーター切替エラー [{groupName}]: {ex.Message}");
-            MessageBox.Show($"ルーターへの接続または切り替えに失敗しました:\n{ex.Message}", "通信エラー", MessageBoxButton.OK, MessageBoxImage.Error);
+            AppendLog(LocalizationService.Format("Log_RouterAssignErrFmt", groupName, ex.Message));
+            MessageBox.Show(LocalizationService.Format("Dlg_RouterConnErrFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -296,12 +299,12 @@ public partial class MainWindow
         var baseUrl = TxtRouterApiUrl.Text.Trim().TrimEnd('/');
         if (string.IsNullOrEmpty(baseUrl))
         {
-            LblRouterGroupStatus.Text = "ルーターAPI URL未入力";
+            LblRouterGroupStatus.Text = LocalizationService.Get("Status_RouterNoUrl");
             return;
         }
 
         _isLoadingRouterGroups = true;
-        LblRouterGroupStatus.Text = "取得中...";
+        LblRouterGroupStatus.Text = LocalizationService.Get("Status_RouterFetching");
         try
         {
             var handler = new SocketsHttpHandler { UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(3) };
@@ -319,7 +322,7 @@ public partial class MainWindow
             var json = await resp.Content.ReadAsStringAsync();
             using var doc = JsonDocument.Parse(json);
 
-            string[] targetGroups = ["总模式", "YouTube", "Google", "AI", "GitHub", "Chat"];
+            string[] targetGroups = ["总模式", "YouTube", "Google", "AI", "GitHub", "Chat", "Twitter(X)"];
 
             var list = new List<RouterProxyGroupItem>();
             if (doc.RootElement.TryGetProperty("proxies", out var proxiesObj) && proxiesObj.ValueKind == JsonValueKind.Object)
@@ -371,11 +374,11 @@ public partial class MainWindow
             _routerGroups.Clear();
             foreach (var item in list) _routerGroups.Add(item);
 
-            LblRouterGroupStatus.Text = $"取得完了 ({_routerGroups.Count} グループ)";
+            LblRouterGroupStatus.Text = LocalizationService.Format("Status_RouterFetched", _routerGroups.Count);
         }
         catch (Exception ex)
         {
-            LblRouterGroupStatus.Text = $"取得失敗: {ex.Message}";
+            LblRouterGroupStatus.Text = LocalizationService.Format("Status_RouterFetchFailFmt", ex.Message);
         }
         finally
         {
@@ -410,12 +413,12 @@ public partial class MainWindow
             using var resp = await client.PutAsync(url, content);
             resp.EnsureSuccessStatusCode();
 
-            LblRouterGroupStatus.Text = $"切替済: [{item.GroupName}] -> {item.CurrentNode}";
-            AppendLog($"グループ切替: [{item.GroupName}] -> {item.CurrentNode}");
+            LblRouterGroupStatus.Text = LocalizationService.Format("Status_RouterSwitchedFmt", item.GroupName, item.CurrentNode);
+            AppendLog(LocalizationService.Format("Log_RouterGroupSwitchFmt", item.GroupName, item.CurrentNode));
         }
         catch (Exception ex)
         {
-            LblRouterGroupStatus.Text = $"切替失敗: {ex.Message}";
+            LblRouterGroupStatus.Text = LocalizationService.Format("Status_RouterSwitchFailFmt", ex.Message);
         }
     }
 }

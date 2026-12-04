@@ -60,6 +60,9 @@ public partial class MainWindow : Window
     // GitHub Speed Test
     private const string DefaultGitHubUrl = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe";
 
+    // Twitter Speed Test
+    private const string DefaultTwitterUrl = "https://x.com/";
+
     // Telegram Speed Test
     private const string DefaultTelegramUrl = "https://t.me/Telegram/270";
 
@@ -98,9 +101,25 @@ public partial class MainWindow : Window
 
         LoadSettings();
 
+        if (string.IsNullOrWhiteSpace(TxtNodeExclude.Text))
+        {
+            TxtNodeExclude.Text = "×2 ipv6";
+        }
+
         CmbSubUrl.ItemsSource = _subUrlHistory;
         ListNodes.ItemsSource = _nodes;
         GridResults.ItemsSource = _results;
+
+        _results.CollectionChanged += (_, e) =>
+        {
+            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Add &&
+                CollectionViewSource.GetDefaultView(GridResults.ItemsSource) is ListCollectionView view &&
+                view.CustomSort != null)
+            {
+                // CustomSort 有効中に逐次 Add されると ListCollectionView の挿入位置がズレるため再評価
+                view.Refresh();
+            }
+        };
 
         _nodesView = CollectionViewSource.GetDefaultView(_nodes);
         _nodesView.Filter = FilterNodeItem;
@@ -115,6 +134,8 @@ public partial class MainWindow : Window
         };
 
         CmbTestMode_SelectionChanged(CmbTestMode, null!);
+        RefreshDataGridHeaders();
+        UpdateSelectedCount();
 
         SourceInitialized += (_, _) => EnableDarkTitleBar();
         Closing += (_, _) => SaveSettings();
@@ -134,23 +155,22 @@ public partial class MainWindow : Window
         DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));
     }
 
-    private void CmbLanguage_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ApplySelectedLanguage()
     {
         if (CmbLanguage?.SelectedItem is ComboBoxItem item && item.Tag is string langCode)
         {
             LocalizationService.SetLanguage(langCode);
             RefreshDataGridHeaders();
+            UpdateSelectedCount();
+            UpdateResultFilterCount();
         }
     }
 
+    private void CmbLanguage_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        => ApplySelectedLanguage();
+
     private void BtnApplyLanguage_Click(object sender, RoutedEventArgs e)
-    {
-        if (CmbLanguage?.SelectedItem is ComboBoxItem item && item.Tag is string langCode)
-        {
-            LocalizationService.SetLanguage(langCode);
-            RefreshDataGridHeaders();
-        }
-    }
+        => ApplySelectedLanguage();
 
     /// <summary>
     /// DataGrid の列ヘッダーは DynamicResource に自動追従しないため手動で更新する
@@ -361,8 +381,8 @@ public partial class MainWindow : Window
         if (totalMb <= 0) return baseMessage;
 
         return totalMb >= 1024.0
-            ? $"{baseMessage} (合計受信データ量: {totalMb:F1} MB / {totalMb / 1024.0:F2} GB)"
-            : $"{baseMessage} (合計受信データ量: {totalMb:F1} MB)";
+            ? LocalizationService.Format("Log_TotalTrafficGbFmt", baseMessage, totalMb, totalMb / 1024.0)
+            : LocalizationService.Format("Log_TotalTrafficMbFmt", baseMessage, totalMb);
     }
 
     private IEnumerable<NodeItem> GetVisibleNodes()
@@ -372,7 +392,7 @@ public partial class MainWindow : Window
     {
         var visibleList = GetVisibleNodes().ToList();
         var selectedVisible = visibleList.Count(n => n.IsSelected);
-        LblSelectedCount.Text = $"選択中: {selectedVisible} / {visibleList.Count} 件";
+        LblSelectedCount.Text = LocalizationService.Format("Label_SelectedCountFmt", selectedVisible, visibleList.Count);
         BtnStart.IsEnabled = !_isBusy && selectedVisible > 0 && _mihomoProc is { HasExited: false };
     }
 
@@ -407,6 +427,10 @@ public partial class MainWindow : Window
                 TxtTargetUrl.Text = DefaultGitHubUrl;
                 TxtTargetUrl.IsReadOnly = false;
                 break;
+            case "TWITTER":
+                TxtTargetUrl.Text = DefaultTwitterUrl;
+                TxtTargetUrl.IsReadOnly = false;
+                break;
             case "CLOUDFLARE":
                 TxtTargetUrl.Text = DefaultCloudflareUrl;
                 TxtTargetUrl.IsReadOnly = false;
@@ -424,7 +448,7 @@ public partial class MainWindow : Window
                 TxtTargetUrl.IsReadOnly = false;
                 break;
             case "CUSTOM_URL":
-                if (TxtTargetUrl.Text is DefaultPing204Url or DefaultYtVideoUrl or DefaultGitHubUrl or DefaultCloudflareUrl or DefaultYtRegionUrl or DefaultGeminiUrl or DefaultGoogleSpeedUrl or DefaultTelegramUrl)
+                if (TxtTargetUrl.Text is DefaultPing204Url or DefaultYtVideoUrl or DefaultGitHubUrl or DefaultCloudflareUrl or DefaultYtRegionUrl or DefaultGeminiUrl or DefaultGoogleSpeedUrl or DefaultTelegramUrl or DefaultTwitterUrl)
                 {
                     TxtTargetUrl.Text = "";
                 }
@@ -437,8 +461,8 @@ public partial class MainWindow : Window
     {
         var dlg = new OpenFileDialog
         {
-            Title = "mihomo.exe を選択",
-            Filter = "実行ファイル (*.exe)|*.exe|すべてのファイル (*.*)|*.*"
+            Title = LocalizationService.Get("Dlg_SelectMihomo"),
+            Filter = LocalizationService.Get("Dlg_ExeFilter")
         };
         if (dlg.ShowDialog() == true) TxtMihomoPath.Text = dlg.FileName;
     }
@@ -447,8 +471,8 @@ public partial class MainWindow : Window
     {
         var dlg = new OpenFileDialog
         {
-            Title = "yt-dlp.exe を選択",
-            Filter = "実行ファイル (*.exe)|*.exe|すべてのファイル (*.*)|*.*"
+            Title = LocalizationService.Get("Dlg_SelectYtDlp"),
+            Filter = LocalizationService.Get("Dlg_ExeFilter")
         };
         if (dlg.ShowDialog() == true) TxtYtDlpPath.Text = dlg.FileName;
     }
@@ -466,15 +490,15 @@ public partial class MainWindow : Window
             TxtYtDlpPath.Text = ytdlpSaved;
 
             SaveSettings();
-            LblStatus.Content = "最新ツールの取得・更新が完了しました";
-            AppendLog("すべての実行ツールの取得・更新が完了しました。");
+            LblStatus.Content = LocalizationService.Get("Status_ToolsUpdated");
+            AppendLog(LocalizationService.Get("Log_ToolsUpdated"));
         }
         catch (Exception ex)
         {
-            LblStatus.Content = "ツール取得エラー";
-            AppendLog($"GitHub ツール取得エラー: {ex.Message}");
-            MessageBox.Show($"GitHub からのツール取得に失敗しました:\n{ex.Message}",
-                "ダウンロードエラー", MessageBoxButton.OK, MessageBoxImage.Error);
+            LblStatus.Content = LocalizationService.Get("Status_ToolError");
+            AppendLog(LocalizationService.Format("Log_ToolErrorFmt", ex.Message));
+            MessageBox.Show(LocalizationService.Format("Log_ToolErrorFmt", ex.Message),
+                "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -505,7 +529,7 @@ public partial class MainWindow : Window
         if (_mihomoProc is { HasExited: false }) StopLocalMihomo();
 
         LblStatus.Content = "Fetching latest mihomo info from GitHub...";
-        AppendLog("Checking for latest release on GitHub (MetaCubeX/mihomo)...");
+        AppendLog("Checking latest release on GitHub (MetaCubeX/mihomo)...");
 
         using var client = CreateGitHubHttpClient();
         using var apiResp = await client.GetAsync("https://api.github.com/repos/MetaCubeX/mihomo/releases/latest", ct);
@@ -549,10 +573,10 @@ public partial class MainWindow : Window
         }
 
         if (string.IsNullOrEmpty(downloadUrl))
-            throw new InvalidOperationException("mihomo の Windows 64bit 用 ZIP アセットが見つかりませんでした。");
+            throw new InvalidOperationException("Windows 64bit ZIP asset for mihomo not found.");
 
-        LblStatus.Content = $"mihomo {tag} をダウンロード中...";
-        AppendLog($"ダウンロード開始: {assetName} ({tag})");
+        LblStatus.Content = $"Downloading mihomo {tag}...";
+        AppendLog($"Downloading: {assetName} ({tag})");
 
         var zipBytes = await client.GetByteArrayAsync(downloadUrl, ct);
         var tempZip = Path.Combine(Path.GetTempPath(), $"mihomo_{Guid.NewGuid():N}.zip");
@@ -562,7 +586,7 @@ public partial class MainWindow : Window
             await File.WriteAllBytesAsync(tempZip, zipBytes, ct);
             using var archive = ZipFile.OpenRead(tempZip);
             var exeEntry = archive.Entries.FirstOrDefault(e => e.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-                ?? throw new InvalidOperationException("ダウンロードした ZIP 内に .exe ファイルが含まれていませんでした。");
+                ?? throw new InvalidOperationException("No .exe found inside downloaded ZIP.");
 
             var tempExe = destExe + ".tmp";
             exeEntry.ExtractToFile(tempExe, overwrite: true);
@@ -573,7 +597,7 @@ public partial class MainWindow : Window
             try { if (File.Exists(tempZip)) File.Delete(tempZip); } catch { }
         }
 
-        AppendLog($"mihomo.exe ({tag}) を保存しました: {destExe}");
+        AppendLog($"Saved mihomo.exe ({tag}): {destExe}");
         return destExe;
     }
 
@@ -582,8 +606,8 @@ public partial class MainWindow : Window
         Directory.CreateDirectory(ToolsDir);
         var destExe = Path.Combine(ToolsDir, "yt-dlp.exe");
 
-        LblStatus.Content = "GitHub から最新 yt-dlp の情報を取得中...";
-        AppendLog("GitHub (yt-dlp/yt-dlp) の最新リリースを確認中...");
+        LblStatus.Content = "Fetching latest yt-dlp info from GitHub...";
+        AppendLog("Checking latest release on GitHub (yt-dlp/yt-dlp)...");
 
         using var client = CreateGitHubHttpClient();
         using var apiResp = await client.GetAsync("https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest", ct);
@@ -608,15 +632,15 @@ public partial class MainWindow : Window
 
         downloadUrl ??= "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe";
 
-        LblStatus.Content = $"yt-dlp {tag} をダウンロード中...";
-        AppendLog($"ダウンロード開始: yt-dlp.exe ({tag})");
+        LblStatus.Content = $"Downloading yt-dlp {tag}...";
+        AppendLog($"Downloading: yt-dlp.exe ({tag})");
 
         var exeBytes = await client.GetByteArrayAsync(downloadUrl, ct);
         var tempExe = destExe + ".tmp";
         await File.WriteAllBytesAsync(tempExe, exeBytes, ct);
         File.Move(tempExe, destExe, overwrite: true);
 
-        AppendLog($"yt-dlp.exe ({tag}) を保存しました: {destExe} ({exeBytes.Length / 1048576.0:F1} MB)");
+        AppendLog($"Saved yt-dlp.exe ({tag}): {destExe} ({exeBytes.Length / 1048576.0:F1} MB)");
         return destExe;
     }
 
@@ -639,7 +663,7 @@ public partial class MainWindow : Window
         var subUrl = CmbSubUrl.Text.Trim();
         if (string.IsNullOrEmpty(subUrl))
         {
-            MessageBox.Show("サブスク URL を入力してください。", "入力不足", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(LocalizationService.Get("Dlg_MissingSubUrl"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -657,7 +681,7 @@ public partial class MainWindow : Window
             var mihomoPath = ResolveExecutablePath(TxtMihomoPath.Text.Trim());
             if (mihomoPath == null)
             {
-                AppendLog("mihomo.exe が見つからないため、GitHub から自動ダウンロードします...");
+                AppendLog(LocalizationService.Get("Log_AutoDownloadMihomo"));
                 mihomoPath = await DownloadLatestMihomoAsync(CancellationToken.None);
                 TxtMihomoPath.Text = mihomoPath;
             }
@@ -674,19 +698,26 @@ public partial class MainWindow : Window
 
             if (!forceUpdate && File.Exists(cachedYamlPath))
             {
-                LblStatus.Content = "ローカルの保存済み YAML を読み込み中...";
+                LblStatus.Content = LocalizationService.Get("Status_LoadingLocalYaml");
                 subBytes = await File.ReadAllBytesAsync(cachedYamlPath);
                 loadedFromCache = true;
                 var lastWrite = File.GetLastWriteTime(cachedYamlPath);
-                AppendLog($"ローカル YAML を読み込みました: {Path.GetFileName(cachedYamlPath)} ({subBytes.Length / 1024.0:F1} KB / 更新日時: {lastWrite:yyyy-MM-dd HH:mm:ss})");
+                AppendLog(LocalizationService.Format(
+                    "Log_LocalYamlLoaded",
+                    Path.GetFileName(cachedYamlPath),
+                    subBytes.Length / 1024.0,
+                    $"{lastWrite:yyyy-MM-dd HH:mm:ss}"));
             }
             else
             {
-                LblStatus.Content = forceUpdate ? "最新のサブスクをダウンロードして更新中..." : "サブスクをダウンロード中...";
-                AppendLog($"{(forceUpdate ? "サブスク更新ダウンロード中" : "サブスクをダウンロード中")}: {subUrl}");
+                LblStatus.Content = LocalizationService.Get(forceUpdate ? "Status_UpdatingSub" : "Status_DownloadingSub");
+                AppendLog(LocalizationService.Format("Log_DownloadSubscription", subUrl));
                 subBytes = await DownloadSubscriptionAsync(subUrl);
                 await File.WriteAllBytesAsync(cachedYamlPath, subBytes);
-                AppendLog($"ダウンロード完了・ローカル保存済: {Path.GetFileName(cachedYamlPath)} ({subBytes.Length / 1024.0:F1} KB)");
+                AppendLog(LocalizationService.Format(
+                    "Log_SubscriptionDownloaded",
+                    Path.GetFileName(cachedYamlPath),
+                    subBytes.Length / 1024.0));
             }
 
             var subFile = Path.Combine(_workDir, "sub_nodes.yaml");
@@ -748,16 +779,22 @@ public partial class MainWindow : Window
 
             await File.WriteAllTextAsync(configFile, sbYaml.ToString(), new UTF8Encoding(false));
 
-            LblStatus.Content = "Mihomo コアを起動してノードを解析中...";
+            LblStatus.Content = LocalizationService.Get("Status_StartingMihomo");
             StartLocalMihomo(mihomoPath, _workDir, configFile);
 
             using var api = CreateLocalApiClient();
             var rawNodes = await WaitAndFetchNodesAsync(api, TimeSpan.FromSeconds(10));
 
-            var filtered = rawNodes
+            var candidateNodes = rawNodes
                 .Where(n => n is not ("DIRECT" or "REJECT" or "GLOBAL"))
+                .ToList();
+
+            var filtered = candidateNodes
                 .Where(n => !ExcludeRegex.IsMatch(n))
                 .ToList();
+
+            int validCount = filtered.Count;
+            int excludedCount = candidateNodes.Count - validCount;
 
             _suppressSelectionUpdate = true;
             foreach (var name in filtered)
@@ -768,16 +805,16 @@ public partial class MainWindow : Window
             }
             _suppressSelectionUpdate = false;
 
-            var sourceLabel = loadedFromCache ? "ローカルYAML" : (forceUpdate ? "最新更新" : "新規DL");
-            LblStatus.Content = $"読込完了 [{sourceLabel}] ({_nodes.Count} ノード)";
-            AppendLog($"ノード読込完了 [{sourceLabel}]: 有効 {_nodes.Count} 件 (除外 {rawNodes.Count - _nodes.Count} 件)");
+            var sourceLabel = LocalizationService.Get(loadedFromCache ? "Source_LocalYaml" : (forceUpdate ? "Source_Updated" : "Source_Downloaded"));
+            LblStatus.Content = LocalizationService.Format("Status_LoadedFmt", sourceLabel, _nodes.Count);
+            AppendLog(LocalizationService.Format("Log_NodesLoaded", sourceLabel, validCount, excludedCount));
         }
         catch (Exception ex)
         {
             StopLocalMihomo();
-            LblStatus.Content = "読込エラー";
-            AppendLog($"サブスク読込エラー: {ex.Message}");
-            MessageBox.Show($"サブスクの読み込みに失敗しました:\n{ex.Message}", "読込エラー", MessageBoxButton.OK, MessageBoxImage.Error);
+            LblStatus.Content = LocalizationService.Get("Status_LoadError");
+            AppendLog(LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message));
+            MessageBox.Show(LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -791,14 +828,14 @@ public partial class MainWindow : Window
     {
         if (_mihomoProc == null || _mihomoProc.HasExited)
         {
-            MessageBox.Show("先に「サブスク読込」を実行してください。", "未読込", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(LocalizationService.Get("Dlg_NoSubLoaded"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
         var targetNodes = GetVisibleNodes().Where(n => n.IsSelected).Select(n => (n.Index, n.Name)).ToList();
         if (targetNodes.Count == 0)
         {
-            MessageBox.Show("表示中のノードから測定対象を 1 件以上選択してください。", "ノード未選択", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(LocalizationService.Get("Dlg_NoNodeSelected"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -811,7 +848,7 @@ public partial class MainWindow : Window
 
         if (needUrlInput && string.IsNullOrEmpty(targetUrl))
         {
-            MessageBox.Show("テスト対象 URL を入力してください。", "入力不足", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(LocalizationService.Get("Dlg_MissingTargetUrl"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -828,7 +865,7 @@ public partial class MainWindow : Window
                 ytdlpPath = ResolveExecutablePath(TxtYtDlpPath.Text.Trim());
                 if (ytdlpPath == null)
                 {
-                    AppendLog("yt-dlp.exe が見つからないため、GitHub から自動ダウンロードします...");
+                    AppendLog(LocalizationService.Get("Log_AutoDownloadYtDlp"));
                     ytdlpPath = await DownloadLatestYtDlpAsync(ct);
                     TxtYtDlpPath.Text = ytdlpPath;
                 }
@@ -838,13 +875,13 @@ public partial class MainWindow : Window
             using var checkClient = CreateLocalProxyHttpClient(timeoutSeconds: 4.5);
             using var speedClient = CreateLocalProxyHttpClient(timeoutSeconds: MeasurementService.DirectMaxTimeSeconds + 2);
 
-            AppendLog($"測定開始 [{modeItem.Content}]: 選択ノード {targetNodes.Count} 件");
+            AppendLog(LocalizationService.Format("Log_TestStartedFmt", modeItem.Content ?? mode, targetNodes.Count));
             int okCount = 0, ngOrCnCount = 0, deadCount = 0, speedOkCount = 0;
 
             // === 1. 軽量判定のみ（PING_204 / YT_REGION / GEMINI）は 12 並列で高速実行 ===
             if (mode is "YT_REGION" or "GEMINI" or "PING_204")
             {
-                AppendLog($"並列判定を実行中 ({RegionCheckConcurrency}並列): {modeItem.Content} ...");
+                AppendLog(LocalizationService.Format("Log_ParallelRunningFmt", RegionCheckConcurrency, modeItem.Content ?? mode));
 
                 var workerClients = Enumerable.Range(0, RegionCheckConcurrency)
                     .Select(w => CreateLocalProxyHttpClient(timeoutSeconds: 4.5, proxyPort: LocalProxyPort + 1 + w))
@@ -873,7 +910,7 @@ public partial class MainWindow : Window
                             var switched = await SwitchNodeInGroupAsync(api, groupName, node, ct);
                             if (!switched)
                             {
-                                Dispatcher.Invoke(() => AppendLog($"切替失敗: {node}"));
+                                Dispatcher.Invoke(() => AppendLog(LocalizationService.Format("Log_SwitchFailedFmt", node)));
                                 return;
                             }
 
@@ -888,7 +925,7 @@ public partial class MainWindow : Window
                                     else deadCount++;
 
                                     int done = Interlocked.Increment(ref completed);
-                                    LblStatus.Content = $"並列死活チェック中 ({done}/{targetNodes.Count})";
+                                    LblStatus.Content = LocalizationService.Format("Status_ParallelPing", done, targetNodes.Count);
                                     _results.Add(new MeasureResult(
                                         nodeIndex, node, ping.Status, "-",
                                         ping.Ipv4, ping.Ipv4Ms, ping.Ipv6, ping.Ipv6Ms,
@@ -896,7 +933,7 @@ public partial class MainWindow : Window
 
                                     var ipTag = ping.Status == "DEAD" ? "" : $" [v4:{ping.Ipv4} / v6:{ping.Ipv6}]";
                                     AppendLog($"[{done}/{targetNodes.Count}] {node} -> [{ping.Status}]{ipTag} {ping.Detail}");
-                                    LblSummary.Content = $"生存(OK): {okCount} / 死亡(DEAD): {deadCount}";
+                                    LblSummary.Content = LocalizationService.Format("Summary_PingFmt", okCount, deadCount);
                                 });
                             }
                             else if (mode == "YT_REGION")
@@ -916,7 +953,7 @@ public partial class MainWindow : Window
                                     else deadCount++;
 
                                     int done = Interlocked.Increment(ref completed);
-                                    LblStatus.Content = $"並列判定中 ({done}/{targetNodes.Count})";
+                                    LblStatus.Content = LocalizationService.Format("Status_ParallelCheck", done, targetNodes.Count);
                                     _results.Add(new MeasureResult(
                                         nodeIndex, node, reg.Status, reg.GlCode,
                                         dual.Ipv4, dual.Ipv4Ms, dual.Ipv6, dual.Ipv6Ms,
@@ -924,7 +961,7 @@ public partial class MainWindow : Window
 
                                     var ipTag = reg.Status == "DEAD" ? "" : $" [v4:{dual.Ipv4} / v6:{dual.Ipv6}]";
                                     AppendLog($"[{done}/{targetNodes.Count}] {node} -> [{reg.Status}]{ipTag} {reg.Detail}");
-                                    LblSummary.Content = $"OK: {okCount} / 送中(CN): {ngOrCnCount} / DEAD: {deadCount}";
+                                    LblSummary.Content = LocalizationService.Format("Summary_RegionFmt", okCount, ngOrCnCount, deadCount);
                                 });
                             }
                             else // GEMINI
@@ -944,7 +981,7 @@ public partial class MainWindow : Window
                                     else deadCount++;
 
                                     int done = Interlocked.Increment(ref completed);
-                                    LblStatus.Content = $"並列判定中 ({done}/{targetNodes.Count})";
+                                    LblStatus.Content = LocalizationService.Format("Status_ParallelCheck", done, targetNodes.Count);
                                     _results.Add(new MeasureResult(
                                         nodeIndex, node, gem.Status, gem.Country,
                                         dual.Ipv4, dual.Ipv4Ms, dual.Ipv6, dual.Ipv6Ms,
@@ -952,7 +989,7 @@ public partial class MainWindow : Window
 
                                     var ipTag = gem.Status == "DEAD" ? "" : $" [v4:{dual.Ipv4} / v6:{dual.Ipv6}]";
                                     AppendLog($"[{done}/{targetNodes.Count}] {node} -> [{gem.Status}]{ipTag} {gem.Detail}");
-                                    LblSummary.Content = $"OK: {okCount} / NG: {ngOrCnCount} / DEAD: {deadCount}";
+                                    LblSummary.Content = LocalizationService.Format("Summary_GeminiFmt", okCount, ngOrCnCount, deadCount);
                                 });
                             }
                         }
@@ -970,8 +1007,8 @@ public partial class MainWindow : Window
                     foreach (var wc in workerClients) wc.Dispose();
                 }
 
-                LblStatus.Content = "完了";
-                AppendLog(FormatCompletionLog($"並列判定完了: 全 {targetNodes.Count} 件"));
+                LblStatus.Content = LocalizationService.Get("Status_Ready");
+                AppendLog(FormatCompletionLog(LocalizationService.Format("Log_ParallelDoneFmt", targetNodes.Count)));
                 return;
             }
 
@@ -988,224 +1025,456 @@ public partial class MainWindow : Window
                 ct.ThrowIfCancellationRequested();
                 int nodeIndex = targetNodes[i].Index;
                 string node = targetNodes[i].Name;
-                LblStatus.Content = $"測定中 ({i + 1}/{targetNodes.Count}): {node}";
+                LblStatus.Content = LocalizationService.Format("Status_TestingNode", i + 1, targetNodes.Count, node);
 
                 var switched = await SwitchNodeAsync(api, node, ct);
                 if (!switched)
                 {
-                    AppendLog($"[{i + 1}/{targetNodes.Count}] 切替失敗: {node}");
+                    AppendLog($"[{i + 1}/{targetNodes.Count}] {LocalizationService.Format("Log_SwitchFailedFmt", node)}");
                     continue;
                 }
 
                 await Task.Delay(50, ct);
 
-                switch (mode)
+                string statusMeasuring = LocalizationService.Get("Status_Measuring");
+                string statusWaiting = LocalizationService.Get("Status_Waiting");
+
+                // ノード単位の経過タイマー（1秒間隔で "(0s)" → "(1s)" → "(2s)" と表示し、終了時に自動消去）
+                var nodeSw = Stopwatch.StartNew();
+                using var timerCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                MeasureResult? activeTimerRow = null;
+                string activeBaseDetail = "";
+
+                void SetTimerTarget(MeasureResult? targetRow, string baseDetail)
                 {
-                    case "YT_BOTH":
-                        {
-                            // ① まず該当ノードの YouTube 速度測定を実行
-                            LblStatus.Content = $"[速度測定] ({i + 1}/{targetNodes.Count}): {node}";
-                            AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> (1/2) YouTube 速度測定中... ");
-                            int logPos = TxtLog.Text.TrimEnd('\r', '\n').Length;
-
-                            var spd = await MeasurementService.MeasureYtDlpBurstAsync(
-                                ytdlpPath!, LocalProxyPort, targetUrl, ct,
-                                (curMbs, curMb, elapsed) => UpdateLogSuffix(logPos, $"{curMbs:F2} MB/s ({curMb:F1} MB / {elapsed:F1}s)"));
-
-                            if (!spd.Ok)
-                            {
-                                UpdateLogSuffix(logPos, "タイムアウト");
-                                deadCount++;
-                                var detail = "動画DLタイムアウト / 応答不良";
-                                _results.Add(new MeasureResult(nodeIndex, node, "DEAD", "-", "-", null, "-", null, null, null, null, detail));
-                                AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [DEAD] {detail}");
-                                LblSummary.Content = $"OK: {okCount} / CN: {ngOrCnCount} / DEAD: {deadCount} / 速度成功: {speedOkCount}";
-                                break;
-                            }
-
-                            UpdateLogSuffix(logPos, $"完了 (平均 {spd.AvgMbs:F2} MB/s / 計 {spd.TotalMb:F1} MB)");
-                            speedOkCount++;
-
-                            // ② 続けて同じノードの YouTube 送中判定 ＋ IPv4/IPv6 デュアルスタック応答を同時実行
-                            LblStatus.Content = $"[送中判定] ({i + 1}/{targetNodes.Count}): {node}";
-                            AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> (2/2) YouTube 送中 & IP判定中... ");
-                            int regLogPos = TxtLog.Text.TrimEnd('\r', '\n').Length;
-
-                            var regTask = MeasurementService.CheckYouTubeRegionAsync(checkClient, DefaultYtRegionUrl, ct);
-                            var dualTask = MeasurementService.CheckNodeDualStackAsync(checkClient, ct);
-                            await Task.WhenAll(regTask, dualTask);
-
-                            var reg = await regTask;
-                            var dual = await dualTask;
-
-                            if (reg.Status == "OK") okCount++;
-                            else if (reg.Status == "CN") ngOrCnCount++;
-                            else deadCount++;
-
-                            UpdateLogSuffix(regLogPos, $"完了 ({reg.Status})");
-
-                            double combinedMb = Math.Round(spd.TotalMb + reg.TotalMb + dual.TotalMb, 1);
-                            var mergedDetail = $"{reg.Detail} | 計 {combinedMb:F1}MB";
-                            _results.Add(new MeasureResult(
-                                nodeIndex,
-                                node,
-                                reg.Status,
-                                reg.GlCode,
-                                dual.Ipv4,
-                                dual.Ipv4Ms,
-                                dual.Ipv6,
-                                dual.Ipv6Ms,
-                                spd.AvgMbs,
-                                spd.PeakMbs,
-                                combinedMb,
-                                mergedDetail));
-
-                            var ipTag = reg.Status == "DEAD" ? "" : $" [v4:{dual.Ipv4} / v6:{dual.Ipv6}]";
-                            AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [{reg.Status}]{ipTag} 平均 {spd.AvgMbs:F2} MB/s | 最大 {spd.PeakMbs:F2} MB/s ({mergedDetail})");
-                            LblSummary.Content = $"OK: {okCount} / CN: {ngOrCnCount} / DEAD: {deadCount} / 速度成功: {speedOkCount}";
-                            break;
-                        }
-
-                    case "GITHUB":
-                    case "CLOUDFLARE":
-                    case "CUSTOM_URL":
-                        {
-                            AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> {modeItem.Content} 計測中... ");
-                            int logPos = TxtLog.Text.TrimEnd('\r', '\n').Length;
-
-                            long maxBytes = mode == "GITHUB" ? GitHubMaxBytes : CloudflareMaxBytes;
-                            var spd = await MeasurementService.MeasureDirectDownloadAsync(
-                                speedClient, api, LocalApiPort, node, targetUrl, maxBytes, ct,
-                                (curMbs, curMb) => UpdateLogSuffix(logPos, $"{curMbs:F2} MB/s ({curMb:F1} MB)"));
-
-                            if (spd.Ok)
-                            {
-                                speedOkCount++;
-                                var detail = $"初期応答 {spd.LatencySec:F2}s / DL {spd.DlTimeSec:F2}s";
-                                string v4Addr = spd.IpVersion == "IPv4" ? spd.IpAddress : "-";
-                                string v6Addr = spd.IpVersion == "IPv6" ? spd.IpAddress : "-";
-                                double? v4Lat = spd.IpVersion == "IPv4" ? spd.LatencySec : null;
-                                double? v6Lat = spd.IpVersion == "IPv6" ? spd.LatencySec : null;
-
-                                _results.Add(new MeasureResult(nodeIndex, node, "OK", "-", v4Addr, v4Lat, v6Addr, v6Lat, spd.AvgMbs, spd.PeakMbs, spd.TotalMb, detail));
-                                AppendLog($"[{i + 1}/{targetNodes.Count}] {node} → [{spd.IpVersion}: {spd.IpAddress}] 平均 {spd.AvgMbs:F2} MB/s (最大 {spd.PeakMbs:F2} MB/s)");
-                            }
-                            else
-                            {
-                                deadCount++;
-                                _results.Add(new MeasureResult(nodeIndex, node, "DEAD", "-", "-", null, "-", null, null, null, null, spd.ErrorDetail));
-                                AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [DEAD] {spd.ErrorDetail}");
-                            }
-
-                            LblSummary.Content = $"速度成功: {speedOkCount} / 失敗: {deadCount}";
-                            break;
-                        }
-
-                    case "TELEGRAM":
-                        {
-                            AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> {modeItem.Content} 計測中... ");
-                            int logPos = TxtLog.Text.TrimEnd('\r', '\n').Length;
-                            var tg = await MeasurementService.MeasureTelegramMediaAsync(
-                                tgConfig!.ApiId, tgConfig.ApiHash, tgConfig.Phone, targetUrl,
-                                ToolsDir, TgSessionPath, LocalProxyPort,
-                                (t, m) => Dispatcher.Invoke(() => PromptInput(t, m)),
-                                ct, status => UpdateLogSuffix(logPos, status));
-
-                            if (tg.Ok)
-                            {
-                                speedOkCount++;
-                                var detail = $"DC{tg.DcId} | 計 {tg.TotalMb:F1}MB";
-                                var ipInfo = await MeasurementService.DetectTestedIpInfoAsync(api, LocalApiPort, node, ct);
-                                string v4Addr = ipInfo.IpVersion == "IPv4" ? ipInfo.IpAddress : "-";
-                                string v6Addr = ipInfo.IpVersion == "IPv6" ? ipInfo.IpAddress : "-";
-                                _results.Add(new MeasureResult(nodeIndex, node, "OK", $"DC{tg.DcId}", v4Addr, null, v6Addr, null, tg.AvgMbs, tg.PeakMbs, tg.TotalMb, detail));
-                                AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [OK] [{ipInfo.IpVersion}: {ipInfo.IpAddress}] 平均 {tg.AvgMbs:F2} MB/s | 最大 {tg.PeakMbs:F2} MB/s ({detail})");
-                            }
-                            else
-                            {
-                                deadCount++;
-                                _results.Add(new MeasureResult(nodeIndex, node, "DEAD", "-", "-", null, "-", null, null, null, null, tg.ErrorDetail));
-                                AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [DEAD] {tg.ErrorDetail}");
-                            }
-
-                            LblSummary.Content = $"速度成功: {speedOkCount} / 失敗: {deadCount}";
-                            break;
-                        }
-
-                    case "GOOGLE_SPEED":
-                        {
-                            LblStatus.Content = $"Gemini 判定・速度計測中 ({i + 1}/{targetNodes.Count}): {node}";
-                            AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> {modeItem.Content} 計測中... ");
-                            int logPos = TxtLog.Text.TrimEnd('\r', '\n').Length;
-
-                            UpdateLogSuffix(logPos, "アンロック & IP判定中...");
-                            var gemTask = MeasurementService.CheckGeminiUnlockAsync(checkClient, DefaultGeminiUrl, ct);
-                            var dualTask = MeasurementService.CheckNodeDualStackAsync(checkClient, ct);
-                            await Task.WhenAll(gemTask, dualTask);
-
-                            var gem = await gemTask;
-                            var dual = await dualTask;
-
-                            if (gem.Status == "DEAD")
-                            {
-                                deadCount++;
-                                _results.Add(new MeasureResult(nodeIndex, node, "DEAD", "-", "-", null, "-", null, null, null, null, gem.Detail));
-                                AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [DEAD] {gem.Detail}");
-                                LblSummary.Content = $"OK: {okCount} / NG: {ngOrCnCount} / DEAD: {deadCount} / 速度成功: {speedOkCount}";
-                                break;
-                            }
-
-                            if (gem.Status != "OK")
-                            {
-                                ngOrCnCount++;
-                                double ngMb = Math.Round(gem.TotalMb + dual.TotalMb, 2);
-                                _results.Add(new MeasureResult(nodeIndex, node, gem.Status, gem.Country, dual.Ipv4, dual.Ipv4Ms, dual.Ipv6, dual.Ipv6Ms, null, null, ngMb > 0 ? ngMb : null, gem.Detail));
-                                AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [{gem.Status}] [v4:{dual.Ipv4} / v6:{dual.Ipv6}] {gem.Detail}");
-                                LblSummary.Content = $"OK: {okCount} / NG: {ngOrCnCount} / DEAD: {deadCount} / 速度成功: {speedOkCount}";
-                                break;
-                            }
-
-                            okCount++;
-
-                            const string googleSpeedUrl = "https://dl.google.com/chrome/install/standalonesetup64.exe";
-                            long maxBytes = 3L * 1024 * 1024;
-                            var spd = await MeasurementService.MeasureDirectDownloadAsync(
-                                speedClient, api, LocalApiPort, node, googleSpeedUrl, maxBytes, ct,
-                                (curMbs, curMb) => UpdateLogSuffix(logPos, $"アンロックOK → 速度計測中: {curMbs:F2} MB/s ({curMb:F1} MB)"));
-
-                            double combinedMb = Math.Round(gem.TotalMb + dual.TotalMb + (spd.Ok ? spd.TotalMb : 0), 2);
-                            if (spd.Ok)
-                            {
-                                speedOkCount++;
-                                var detail = $"{gem.Detail} | 初期応答 {spd.LatencySec:F2}s / DL {spd.DlTimeSec:F2}s";
-                                _results.Add(new MeasureResult(nodeIndex, node, "OK", gem.Country, dual.Ipv4, dual.Ipv4Ms, dual.Ipv6, dual.Ipv6Ms, spd.AvgMbs, spd.PeakMbs, combinedMb, detail));
-                                AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [OK] [v4:{dual.Ipv4} / v6:{dual.Ipv6}] 平均 {spd.AvgMbs:F2} MB/s | 最大 {spd.PeakMbs:F2} MB/s ({detail})");
-                            }
-                            else
-                            {
-                                var detail = $"{gem.Detail} | 速度計測タイムアウト";
-                                _results.Add(new MeasureResult(nodeIndex, node, "OK", gem.Country, dual.Ipv4, dual.Ipv4Ms, dual.Ipv6, dual.Ipv6Ms, null, null, combinedMb, detail));
-                                AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [OK] [v4:{dual.Ipv4} / v6:{dual.Ipv6}] {detail}");
-                            }
-
-                            LblSummary.Content = $"OK: {okCount} / NG: {ngOrCnCount} / DEAD: {deadCount} / 速度成功: {speedOkCount}";
-                            break;
-                        }
+                    activeTimerRow = targetRow;
+                    activeBaseDetail = baseDetail;
+                    if (targetRow != null)
+                    {
+                        targetRow.Detail = $"{baseDetail} ({(int)Math.Round(nodeSw.Elapsed.TotalSeconds)}s)";
+                    }
                 }
-            }
 
-            LblStatus.Content = "完了";
-            AppendLog(FormatCompletionLog("すべての選択ノードの測定が完了しました。"));
-        }
+                var elapsedTimerTask = Task.Run(async () =>
+                {
+                    using var periodicTimer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+                    try
+                    {
+                        while (await periodicTimer.WaitForNextTickAsync(timerCts.Token).ConfigureAwait(false))
+                        {
+                            var target = activeTimerRow;
+                            var text = activeBaseDetail;
+                            int curSec = (int)Math.Round(nodeSw.Elapsed.TotalSeconds);
+                            if (target != null)
+                            {
+                                await Dispatcher.InvokeAsync(() =>
+                                {
+                                    if (target.Status == statusMeasuring)
+                                    {
+                                        target.Detail = $"{text} ({curSec}s)";
+                                    }
+                                });
+                            }
+                        }
+                    }
+                    catch { }
+                }, timerCts.Token);
+
+                try
+                {
+                    switch (mode)
+                    {
+                        case "YT_BOTH":
+                            {
+                                LblStatus.Content = LocalizationService.Format("Status_YtSpeedNode", i + 1, targetNodes.Count, node);
+                                AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> (1/2) ... ");
+                                int logPos = TxtLog.Text.TrimEnd('\r', '\n').Length;
+
+                                string initStage = LocalizationService.Get("Stage_YtDlpStarting");
+                                var row = new MeasureResult(nodeIndex, node, statusMeasuring, "-", "-", null, "-", null, null, null, null, initStage);
+                                _results.Add(row);
+                                GridResults.ScrollIntoView(row);
+                                SetTimerTarget(row, initStage);
+
+                                var spd = await MeasurementService.MeasureYtDlpBurstAsync(
+                                    ytdlpPath!, LocalProxyPort, targetUrl, ct,
+                                    onProgress: (curMbs, curMb, elapsed) =>
+                                    {
+                                        UpdateLogSuffix(logPos, $"{curMbs:F2} MB/s ({curMb:F1} MB / {elapsed:F1}s)");
+                                        Dispatcher.InvokeAsync(() =>
+                                        {
+                                            double avg = elapsed > 0.05 ? Math.Round(curMb / elapsed, 2) : curMbs;
+                                            row.AvgSpeed = avg;
+                                            if (!row.PeakSpeed.HasValue || curMbs > row.PeakSpeed.Value) row.PeakSpeed = Math.Round(curMbs, 2);
+                                            row.TotalMb = Math.Round(curMb, 1);
+                                            SetTimerTarget(row, LocalizationService.Format("Stage_YtReceivingFmt", curMb));
+                                        });
+                                    },
+                                    onStage: stage =>
+                                    {
+                                        UpdateLogSuffix(logPos, stage);
+                                        Dispatcher.InvokeAsync(() => SetTimerTarget(row, stage));
+                                    });
+
+                                if (!spd.Ok)
+                                {
+                                    UpdateLogSuffix(logPos, LocalizationService.Get("Log_Timeout"));
+                                    deadCount++;
+                                    var detail = LocalizationService.Get("Detail_YtTimeout");
+                                    SetTimerTarget(null, "");
+                                    row.Status = "DEAD";
+                                    row.AvgSpeed = null;
+                                    row.PeakSpeed = null;
+                                    row.TotalMb = null;
+                                    row.Detail = detail;
+                                    AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [DEAD] {detail}");
+                                    LblSummary.Content = LocalizationService.Format("Summary_YtBothFmt", okCount, ngOrCnCount, deadCount, speedOkCount);
+                                    break;
+                                }
+
+                                UpdateLogSuffix(logPos, LocalizationService.Format("Log_SpeedDoneFmt", spd.AvgMbs, spd.TotalMb));
+                                speedOkCount++;
+                                row.AvgSpeed = Math.Round(spd.AvgMbs, 2);
+                                row.PeakSpeed = Math.Round(spd.PeakMbs, 2);
+                                row.TotalMb = Math.Round(spd.TotalMb, 1);
+                                SetTimerTarget(row, LocalizationService.Get("Stage_YtCheckingRegion"));
+
+                                LblStatus.Content = LocalizationService.Format("Status_YtRegionNode", i + 1, targetNodes.Count, node);
+                                AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> (2/2) ... ");
+                                int regLogPos = TxtLog.Text.TrimEnd('\r', '\n').Length;
+
+                                var regTask = MeasurementService.CheckYouTubeRegionAsync(checkClient, DefaultYtRegionUrl, ct);
+                                var dualTask = Task.Run(async () =>
+                                {
+                                    var d = await MeasurementService.CheckNodeDualStackAsync(checkClient, ct);
+                                    await Dispatcher.InvokeAsync(() =>
+                                    {
+                                        row.Ipv4 = d.Ipv4;
+                                        row.Ipv4LatencyMs = d.Ipv4Ms;
+                                        row.Ipv6 = d.Ipv6;
+                                        row.Ipv6LatencyMs = d.Ipv6Ms;
+                                    });
+                                    return d;
+                                }, ct);
+                                await Task.WhenAll(regTask, dualTask);
+
+                                var reg = await regTask;
+                                var dual = await dualTask;
+
+                                if (reg.Status == "OK") okCount++;
+                                else if (reg.Status == "CN") ngOrCnCount++;
+                                else deadCount++;
+
+                                UpdateLogSuffix(regLogPos, LocalizationService.Format("Log_RegionDoneFmt", reg.Status));
+
+                                double combinedMb = Math.Round(spd.TotalMb + reg.TotalMb + dual.TotalMb, 1);
+                                var mergedDetail = $"{reg.Detail} | {combinedMb:F1}MB";
+                                SetTimerTarget(null, "");
+                                row.Status = reg.Status;
+                                row.RegionCode = reg.GlCode;
+                                row.TotalMb = combinedMb;
+                                row.Detail = mergedDetail;
+
+                                var ipTag = reg.Status == "DEAD" ? "" : $" [v4:{dual.Ipv4} / v6:{dual.Ipv6}]";
+                                AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [{reg.Status}]{ipTag} Avg {spd.AvgMbs:F2} MB/s | Peak {spd.PeakMbs:F2} MB/s ({mergedDetail})");
+                                LblSummary.Content = LocalizationService.Format("Summary_YtBothFmt", okCount, ngOrCnCount, deadCount, speedOkCount);
+                                break;
+                            }
+
+                        case "GITHUB":
+                        case "CLOUDFLARE":
+                        case "CUSTOM_URL":
+                            {
+                                AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> {modeItem.Content} ... ");
+                                int logPos = TxtLog.Text.TrimEnd('\r', '\n').Length;
+
+                                string initStage = LocalizationService.Get("Stage_DirectDownloading");
+                                var row = new MeasureResult(nodeIndex, node, statusMeasuring, "-", "-", null, "-", null, null, null, null, initStage);
+                                _results.Add(row);
+                                GridResults.ScrollIntoView(row);
+                                SetTimerTarget(row, initStage);
+
+                                var swDirect = Stopwatch.StartNew();
+                                long maxBytes = mode == "GITHUB" ? GitHubMaxBytes : CloudflareMaxBytes;
+                                var spd = await MeasurementService.MeasureDirectDownloadAsync(
+                                    speedClient, api, LocalApiPort, node, targetUrl, maxBytes, ct,
+                                    (curMbs, curMb) =>
+                                    {
+                                        UpdateLogSuffix(logPos, $"{curMbs:F2} MB/s ({curMb:F1} MB)");
+                                        Dispatcher.InvokeAsync(() =>
+                                        {
+                                            double elapsed = Math.Max(swDirect.Elapsed.TotalSeconds, 0.1);
+                                            row.AvgSpeed = Math.Round(curMb / elapsed, 2);
+                                            if (!row.PeakSpeed.HasValue || curMbs > row.PeakSpeed.Value) row.PeakSpeed = Math.Round(curMbs, 2);
+                                            row.TotalMb = Math.Round(curMb, 1);
+                                        });
+                                    });
+
+                                SetTimerTarget(null, "");
+                                if (spd.Ok)
+                                {
+                                    speedOkCount++;
+                                    var detail = $"TTFB {spd.LatencySec:F2}s / DL {spd.DlTimeSec:F2}s";
+                                    row.Status = "OK";
+                                    row.Ipv4 = spd.IpVersion == "IPv4" ? spd.IpAddress : "-";
+                                    row.Ipv4LatencyMs = spd.IpVersion == "IPv4" ? Math.Round(spd.LatencySec * 1000, 0) : null;
+                                    row.Ipv6 = spd.IpVersion == "IPv6" ? spd.IpAddress : "-";
+                                    row.Ipv6LatencyMs = spd.IpVersion == "IPv6" ? Math.Round(spd.LatencySec * 1000, 0) : null;
+                                    row.AvgSpeed = spd.AvgMbs;
+                                    row.PeakSpeed = spd.PeakMbs;
+                                    row.TotalMb = spd.TotalMb;
+                                    row.Detail = detail;
+                                    AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [{spd.IpVersion}: {spd.IpAddress}] Avg {spd.AvgMbs:F2} MB/s (Peak {spd.PeakMbs:F2} MB/s)");
+                                }
+                                else
+                                {
+                                    deadCount++;
+                                    row.Status = "DEAD";
+                                    row.AvgSpeed = null;
+                                    row.PeakSpeed = null;
+                                    row.TotalMb = null;
+                                    row.Detail = spd.ErrorDetail;
+                                    AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [DEAD] {spd.ErrorDetail}");
+                                }
+
+                                LblSummary.Content = LocalizationService.Format("Summary_SpeedFmt", speedOkCount, deadCount);
+                                break;
+                            }
+
+                        case "TWITTER":
+                            {
+                                LblStatus.Content = LocalizationService.Format("Status_TwitterNode", i + 1, targetNodes.Count, node);
+                                AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> {modeItem.Content} ... ");
+                                int logPos = TxtLog.Text.TrimEnd('\r', '\n').Length;
+
+                                string twConnectStage = LocalizationService.Get("Stage_TwConnecting");
+                                var siteRow = new MeasureResult(nodeIndex, node, statusMeasuring, "-", "-", null, "-", null, null, null, null, twConnectStage, SubOrder: 0);
+                                var imgRow = new MeasureResult(nodeIndex, LocalizationService.Get("Row_TwitterImg"), statusWaiting, "-", "-", null, "-", null, null, null, null, "-", SubOrder: 1);
+                                var vidRow = new MeasureResult(nodeIndex, LocalizationService.Get("Row_TwitterVid"), statusWaiting, "-", "-", null, "-", null, null, null, null, "-", SubOrder: 2);
+
+                                _results.Add(siteRow);
+                                _results.Add(imgRow);
+                                _results.Add(vidRow);
+                                GridResults.ScrollIntoView(vidRow);
+                                SetTimerTarget(siteRow, twConnectStage);
+
+                                UpdateLogSuffix(logPos, LocalizationService.Get("Log_TwitterProbing"));
+                                string probeUrl = string.IsNullOrWhiteSpace(targetUrl) ? DefaultTwitterUrl : targetUrl;
+
+                                var dualTask = Task.Run(async () =>
+                                {
+                                    var dual = await MeasurementService.CheckNodeDualStackAsync(checkClient, ct);
+                                    await Dispatcher.InvokeAsync(() =>
+                                    {
+                                        siteRow.Ipv4 = dual.Ipv4;
+                                        siteRow.Ipv4LatencyMs = dual.Ipv4Ms;
+                                        siteRow.Ipv6 = dual.Ipv6;
+                                        siteRow.Ipv6LatencyMs = dual.Ipv6Ms;
+                                    });
+                                    return dual;
+                                }, ct);
+
+                                var twTask = MeasurementService.MeasureTwitterThreeTierAsync(
+                                    speedClient, api, LocalApiPort, node, probeUrl, ct,
+                                    onSiteProgress: (avg, peak, mb) => Dispatcher.InvokeAsync(() =>
+                                    {
+                                        siteRow.AvgSpeed = avg > 0 ? avg : null;
+                                        siteRow.PeakSpeed = peak > 0 ? peak : null;
+                                        siteRow.TotalMb = mb > 0 ? mb : null;
+                                    }),
+                                    onImgProgress: (avg, peak, mb) => Dispatcher.InvokeAsync(() =>
+                                    {
+                                        if (siteRow.Status == statusMeasuring)
+                                        {
+                                            siteRow.Status = "OK";
+                                            siteRow.Detail = LocalizationService.Get("Stage_TwSiteDone");
+                                        }
+                                        imgRow.Status = statusMeasuring;
+                                        SetTimerTarget(imgRow, LocalizationService.Get("Stage_TwMeasuringImg"));
+                                        imgRow.AvgSpeed = avg > 0 ? avg : null;
+                                        imgRow.PeakSpeed = peak > 0 ? peak : null;
+                                        imgRow.TotalMb = mb > 0 ? mb : null;
+                                    }),
+                                    onVidProgress: (avg, peak, mb) => Dispatcher.InvokeAsync(() =>
+                                    {
+                                        if (imgRow.Status == statusMeasuring)
+                                        {
+                                            imgRow.Status = "OK";
+                                            imgRow.Detail = LocalizationService.Get("Stage_TwImgDone");
+                                        }
+                                        vidRow.Status = statusMeasuring;
+                                        SetTimerTarget(vidRow, LocalizationService.Get("Stage_TwMeasuringVid"));
+                                        vidRow.AvgSpeed = avg > 0 ? avg : null;
+                                        vidRow.PeakSpeed = peak > 0 ? peak : null;
+                                        vidRow.TotalMb = mb > 0 ? mb : null;
+                                    }));
+
+                                await Task.WhenAll(twTask, dualTask);
+                                var (site, img, vid) = await twTask;
+
+                                SetTimerTarget(null, "");
+                                bool anyOk = site.Ok || img.Ok || vid.Ok;
+                                if (anyOk) speedOkCount++;
+                                else deadCount++;
+
+                                siteRow.Status = site.Ok ? "OK" : "DEAD";
+                                siteRow.AvgSpeed = site.Ok && site.AvgMbs > 0 ? site.AvgMbs : null;
+                                siteRow.PeakSpeed = site.Ok && site.PeakMbs > 0 ? site.PeakMbs : null;
+                                siteRow.TotalMb = site.Ok && site.TotalMb > 0 ? site.TotalMb : null;
+                                siteRow.Detail = site.Detail;
+
+                                imgRow.Status = img.Ok ? "OK" : "DEAD";
+                                imgRow.Ipv4 = img.Ok && img.IpVersion == "IPv4" ? img.IpAddress : "-";
+                                imgRow.Ipv4LatencyMs = img.Ok && img.IpVersion == "IPv4" ? img.TtfbMs : null;
+                                imgRow.Ipv6 = img.Ok && img.IpVersion == "IPv6" ? img.IpAddress : "-";
+                                imgRow.Ipv6LatencyMs = img.Ok && img.IpVersion == "IPv6" ? img.TtfbMs : null;
+                                imgRow.AvgSpeed = img.Ok && img.AvgMbs > 0 ? img.AvgMbs : null;
+                                imgRow.PeakSpeed = img.Ok && img.PeakMbs > 0 ? img.PeakMbs : null;
+                                imgRow.TotalMb = img.Ok && img.TotalMb > 0 ? img.TotalMb : null;
+                                imgRow.Detail = img.Detail;
+
+                                vidRow.Status = vid.Ok ? "OK" : "DEAD";
+                                vidRow.Ipv4 = vid.Ok && vid.IpVersion == "IPv4" ? vid.IpAddress : "-";
+                                vidRow.Ipv4LatencyMs = vid.Ok && vid.IpVersion == "IPv4" ? vid.TtfbMs : null;
+                                vidRow.Ipv6 = vid.Ok && vid.IpVersion == "IPv6" ? vid.IpAddress : "-";
+                                vidRow.Ipv6LatencyMs = vid.Ok && vid.IpVersion == "IPv6" ? vid.TtfbMs : null;
+                                vidRow.AvgSpeed = vid.Ok && vid.AvgMbs > 0 ? vid.AvgMbs : null;
+                                vidRow.PeakSpeed = vid.Ok && vid.PeakMbs > 0 ? vid.PeakMbs : null;
+                                vidRow.TotalMb = vid.Ok && vid.TotalMb > 0 ? vid.TotalMb : null;
+                                vidRow.Detail = vid.Detail;
+
+                                AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [Site:{(site.Ok ? "OK" : "DEAD")} {site.AvgMbs:F2}MB/s | Img:{(img.Ok ? "OK" : "DEAD")} {img.AvgMbs:F2}MB/s | Vid:{(vid.Ok ? "OK" : "DEAD")} {vid.AvgMbs:F2}MB/s]");
+                                LblSummary.Content = LocalizationService.Format("Summary_SpeedFmt", speedOkCount, deadCount);
+                                break;
+                            }
+
+                        case "TELEGRAM":
+                            {
+                                AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> {modeItem.Content} ... ");
+                                int logPos = TxtLog.Text.TrimEnd('\r', '\n').Length;
+
+                                string tgInitStage = LocalizationService.Get("Stage_TgConnecting");
+                                var row = new MeasureResult(nodeIndex, node, statusMeasuring, "-", "-", null, "-", null, null, null, null, tgInitStage);
+                                _results.Add(row);
+                                GridResults.ScrollIntoView(row);
+                                SetTimerTarget(row, tgInitStage);
+
+                                var tg = await MeasurementService.MeasureTelegramMediaAsync(
+                                    tgConfig!.ApiId, tgConfig.ApiHash, tgConfig.Phone, targetUrl,
+                                    ToolsDir, TgSessionPath, LocalProxyPort,
+                                    (t, m) => Dispatcher.Invoke(() => PromptInput(t, m)),
+                                    ct, status =>
+                                    {
+                                        UpdateLogSuffix(logPos, status);
+                                        Dispatcher.InvokeAsync(() => SetTimerTarget(row, status));
+                                    });
+
+                                SetTimerTarget(null, "");
+                                if (tg.Ok)
+                                {
+                                    speedOkCount++;
+                                    var detail = $"DC{tg.DcId} | {tg.TotalMb:F1}MB";
+                                    var ipInfo = await MeasurementService.DetectTestedIpInfoAsync(api, LocalApiPort, node, ct);
+                                    row.Status = "OK";
+                                    row.RegionCode = $"DC{tg.DcId}";
+                                    row.Ipv4 = ipInfo.IpVersion == "IPv4" ? ipInfo.IpAddress : "-";
+                                    row.Ipv6 = ipInfo.IpVersion == "IPv6" ? ipInfo.IpAddress : "-";
+                                    row.AvgSpeed = tg.AvgMbs;
+                                    row.PeakSpeed = tg.PeakMbs;
+                                    row.TotalMb = tg.TotalMb;
+                                    row.Detail = detail;
+                                    AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [OK] [{ipInfo.IpVersion}: {ipInfo.IpAddress}] Avg {tg.AvgMbs:F2} MB/s | Peak {tg.PeakMbs:F2} MB/s ({detail})");
+                                }
+                                else
+                                {
+                                    deadCount++;
+                                    row.Status = "DEAD";
+                                    row.Detail = tg.ErrorDetail;
+                                    AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [DEAD] {tg.ErrorDetail}");
+                                }
+
+                                LblSummary.Content = LocalizationService.Format("Summary_SpeedFmt", speedOkCount, deadCount);
+                                break;
+                            }
+
+                        case "GOOGLE_SPEED":
+                            {
+                                LblStatus.Content = LocalizationService.Format("Status_GoogleNode", i + 1, targetNodes.Count, node);
+                                AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> {modeItem.Content} ... ");
+                                int logPos = TxtLog.Text.TrimEnd('\r', '\n').Length;
+
+                                string gInitStage = LocalizationService.Get("Stage_GoogleMeasuring");
+                                var row = new MeasureResult(nodeIndex, node, statusMeasuring, "-", "-", null, "-", null, null, null, null, gInitStage);
+                                _results.Add(row);
+                                GridResults.ScrollIntoView(row);
+                                SetTimerTarget(row, gInitStage);
+
+                                UpdateLogSuffix(logPos, LocalizationService.Get("Log_GoogleProbing"));
+                                string probeUrl = string.IsNullOrWhiteSpace(targetUrl) ? DefaultGoogleSpeedUrl : targetUrl;
+
+                                var gSpeedTask = MeasurementService.MeasureGoogleSpeedAsync(speedClient, probeUrl, ct);
+                                var dualTask = Task.Run(async () =>
+                                {
+                                    var d = await MeasurementService.CheckNodeDualStackAsync(checkClient, ct);
+                                    await Dispatcher.InvokeAsync(() =>
+                                    {
+                                        row.Ipv4 = d.Ipv4;
+                                        row.Ipv4LatencyMs = d.Ipv4Ms;
+                                        row.Ipv6 = d.Ipv6;
+                                        row.Ipv6LatencyMs = d.Ipv6Ms;
+                                    });
+                                    return d;
+                                }, ct);
+                                await Task.WhenAll(gSpeedTask, dualTask);
+
+                                var gSpeed = await gSpeedTask;
+                                var dual = await dualTask;
+
+                                SetTimerTarget(null, "");
+                                if (!gSpeed.Ok)
+                                {
+                                    deadCount++;
+                                    row.Status = "DEAD";
+                                    row.Detail = gSpeed.Detail;
+                                    AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [DEAD] {gSpeed.Detail}");
+                                    LblSummary.Content = LocalizationService.Format("Summary_SpeedFmt", speedOkCount, deadCount);
+                                    break;
+                                }
+
+                                speedOkCount++;
+                                double combinedMb = Math.Round(gSpeed.TotalMb + dual.TotalMb, 2);
+
+                                row.Status = "OK";
+                                row.AvgSpeed = gSpeed.AvgMbs;
+                                row.PeakSpeed = gSpeed.PeakMbs;
+                                row.TotalMb = combinedMb > 0 ? combinedMb : null;
+                                row.Detail = gSpeed.Detail;
+
+                                AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [OK] [v4:{dual.Ipv4} / v6:{dual.Ipv6}] Avg {gSpeed.AvgMbs:F2} MB/s | Peak {gSpeed.PeakMbs:F2} MB/s ({gSpeed.Detail})");
+                                LblSummary.Content = LocalizationService.Format("Summary_SpeedFmt", speedOkCount, deadCount);
+                                break;
+                            }
+                    }
+                }
+                finally
+                {
+                    timerCts.Cancel();
+                    try { await elapsedTimerTask; } catch { }
+                }
+            } // ← for ループの閉じ括弧
+
+            LblStatus.Content = LocalizationService.Get("Status_Ready");
+            AppendLog(FormatCompletionLog(LocalizationService.Get("Log_AllTestsDone")));
+        } // ← BtnStart_Click 全体の try ブロックの閉じ括弧（ここが不足しています）
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            LblStatus.Content = "中断されました";
-            AppendLog(FormatCompletionLog("ユーザー操作により測定を中断しました。"));
+            LblStatus.Content = LocalizationService.Get("Status_Cancelled");
+            AppendLog(FormatCompletionLog(LocalizationService.Get("Log_CancelledByUser")));
         }
         catch (Exception ex)
         {
-            LblStatus.Content = "エラー終了";
-            AppendLog($"実行エラー: {ex.Message}");
+            LblStatus.Content = LocalizationService.Get("Status_ErrorExit");
+            AppendLog(LocalizationService.Format("Log_ExecErrorFmt", ex.Message));
         }
         finally
         {
@@ -1214,13 +1483,13 @@ public partial class MainWindow : Window
             SetRunningState(false);
             UpdateSelectedCount();
         }
-    }
+    } 
 
     private void BtnCancel_Click(object sender, RoutedEventArgs e)
     {
         _cts?.Cancel();
         BtnCancel.IsEnabled = false;
-        LblStatus.Content = "中断処理中...";
+        LblStatus.Content = LocalizationService.Get("Status_Cancelling");
     }
 
     private void SetUiBusy(bool busy)
@@ -1261,17 +1530,17 @@ public partial class MainWindow : Window
     {
         if (_results.Count == 0)
         {
-            MessageBox.Show("出力できる測定結果がありません。", "情報", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(LocalizationService.Get("Dlg_NoResults"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
-        var modeText = (CmbTestMode.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "測定結果";
+        var modeText = (CmbTestMode.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Results";
         var safeModeTag = (CmbTestMode.SelectedItem as ComboBoxItem)?.Tag?.ToString()?.ToLowerInvariant() ?? "result";
 
         var dlg = new SaveFileDialog
         {
-            Title = "測定結果の出力",
-            Filter = "CSV ファイル (*.csv)|*.csv|テキスト ファイル (*.txt)|*.txt",
+            Title = LocalizationService.Get("Dlg_ExportTitle"),
+            Filter = LocalizationService.Get("Dlg_ExportFilter"),
             FileName = $"mc2_{safeModeTag}_{DateTime.Now:yyyyMMdd_HHmmss}",
             DefaultExt = ".csv"
         };
@@ -1293,13 +1562,13 @@ public partial class MainWindow : Window
                 ResultExporter.ExportToCsv(dlg.FileName, exportItems);
             }
 
-            LblStatus.Content = $"結果を出力しました: {Path.GetFileName(dlg.FileName)}";
-            AppendLog($"測定結果を出力しました: {dlg.FileName} ({exportItems.Count} 件)");
+            LblStatus.Content = LocalizationService.Format("Status_ExportedFmt", Path.GetFileName(dlg.FileName));
+            AppendLog(LocalizationService.Format("Log_ExportedFmt", dlg.FileName, exportItems.Count));
         }
         catch (Exception ex)
         {
-            AppendLog($"結果出力エラー: {ex.Message}");
-            MessageBox.Show($"ファイルの保存に失敗しました:\n{ex.Message}", "出力エラー", MessageBoxButton.OK, MessageBoxImage.Error);
+            AppendLog(LocalizationService.Format("Log_ExportErrorFmt", ex.Message));
+            MessageBox.Show(LocalizationService.Format("Log_ExportErrorFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -1362,7 +1631,7 @@ public partial class MainWindow : Window
             RedirectStandardError = true
         };
 
-        _mihomoProc = Process.Start(psi) ?? throw new InvalidOperationException("mihomo.exe の起動に失敗しました。");
+        _mihomoProc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start mihomo.exe.");
     }
 
     private void StopLocalMihomo()
@@ -1430,7 +1699,7 @@ public partial class MainWindow : Window
             {
                 var err = await _mihomoProc.StandardError.ReadToEndAsync();
                 var outText = await _mihomoProc.StandardOutput.ReadToEndAsync();
-                throw new InvalidOperationException($"Mihomo が異常終了しました:\n{err}\n{outText}".Trim());
+                throw new InvalidOperationException($"Mihomo exited unexpectedly:\n{err}\n{outText}".Trim());
             }
 
             try
@@ -1459,7 +1728,7 @@ public partial class MainWindow : Window
             await Task.Delay(200);
         }
 
-        throw new TimeoutException("Mihomo API の応答待ちがタイムアウトしました。");
+        throw new TimeoutException("Timed out waiting for Mihomo API response.");
     }
 
     private static Task<bool> SwitchNodeAsync(HttpClient api, string nodeName, CancellationToken ct)

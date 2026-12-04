@@ -455,6 +455,7 @@
                         <ComboBoxItem Content="{DynamicResource Mode_YtBoth}" Tag="YT_BOTH"/>
                         <ComboBoxItem Content="{DynamicResource Mode_Gemini}" Tag="GEMINI"/>
                         <ComboBoxItem Content="{DynamicResource Mode_GitHub}" Tag="GITHUB"/>
+                        <ComboBoxItem Content="{DynamicResource Mode_Twitter}" Tag="TWITTER"/>
                         <ComboBoxItem Content="{DynamicResource Mode_Telegram}" Tag="TELEGRAM"/>
                         <ComboBoxItem Content="{DynamicResource Mode_Cloudflare}" Tag="CLOUDFLARE"/>
                         <ComboBoxItem Content="{DynamicResource Mode_CustomUrl}" Tag="CUSTOM_URL"/>
@@ -486,8 +487,8 @@
                     <ComboBox Grid.Row="0" x:Name="CmbLanguage" SelectedIndex="0" Width="105" Height="28"
                               VerticalContentAlignment="Center"
                               ToolTip="Select UI Language">
-                        <ComboBoxItem Content="English" Tag="en"/>
                         <ComboBoxItem Content="日本語" Tag="ja"/>
+                        <ComboBoxItem Content="English" Tag="en"/>
                         <ComboBoxItem Content="简体中文" Tag="zh"/>
                     </ComboBox>
 
@@ -544,6 +545,7 @@
                         <Button Content="HK" Tag="HK" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,4,4"/>
                         <Button Content="JP" Tag="JP" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,4,4"/>
                         <Button Content="TW" Tag="TW" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,4,4"/>
+                        <Button Content="SG" Tag="SG" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,4,4"/>
                         <Button Content="KR" Tag="KR" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,4,4"/>
                         <Button Content="US" Tag="US" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,4,4"/>
                         <Button Content="SEA" Tag="SEA" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,4,4"/>
@@ -728,38 +730,57 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- 結果テーブル用の絞り込みバー ＋ ルーター接続設定 -->
-            <DockPanel Grid.Row="0" Margin="0,0,0,4" LastChildFill="False">
-                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="{DynamicResource Label_Filter}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#CCCCCC"/>
-                    <TextBox x:Name="TxtResultFilter" Width="165" Padding="5,2" Margin="0,0,4,0"
-                             VerticalContentAlignment="Center"
-                             TextChanged="TxtResultFilter_TextChanged"
-                             ToolTip="{DynamicResource Tip_ResultFilter}"/>
-                    <Button Content="×" Click="BtnClearResultFilter_Click" Padding="6,2" Margin="0,0,8,0"
-                            ToolTip="{DynamicResource Tip_ClearFilter}"/>
+            <!-- 結果テーブル用の絞り込みバー ＋ クリア ＋ ルーター接続設定 -->
+            <Grid Grid.Row="0" Margin="0,0,0,6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="1*" MaxWidth="220"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="1*" MaxWidth="220"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="165"/>
+                    <ColumnDefinition Width="6"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="85"/>
+                </Grid.ColumnDefinitions>
 
-                    <TextBlock Text="{DynamicResource Label_Exclude}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#CCCCCC"/>
-                    <TextBox x:Name="TxtResultExclude" Width="145" Padding="5,2" Margin="0,0,4,0"
-                             VerticalContentAlignment="Center"
-                             TextChanged="TxtResultFilter_TextChanged"
-                             ToolTip="{DynamicResource Tip_ResultExclude}"/>
-                    <Button Content="×" Click="BtnClearResultExclude_Click" Padding="6,2" Margin="0,0,10,0"
-                            ToolTip="{DynamicResource Tip_ClearExclude}"/>
+                <TextBlock Grid.Column="0" Text="{DynamicResource Label_Filter}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#CCCCCC"/>
+                <TextBox x:Name="TxtResultFilter" Grid.Column="1" Padding="5,2" Margin="0,0,4,0"
+                         VerticalContentAlignment="Center"
+                         TextChanged="TxtResultFilter_TextChanged"
+                         ToolTip="{DynamicResource Tip_ResultFilter}"/>
+                <Button x:Name="BtnClearResultFilter" Grid.Column="2" Content="×" Click="BtnClearResultFilter_Click" Padding="7,2"
+                        ToolTip="{DynamicResource Tip_ClearFilter}"/>
 
-                    <TextBlock x:Name="LblResultFilterCount" Text="" VerticalAlignment="Center" Foreground="#9CDCFE"/>
-                </StackPanel>
+                <TextBlock Grid.Column="4" Text="{DynamicResource Label_Exclude}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#CCCCCC"/>
+                <TextBox x:Name="TxtResultExclude" Grid.Column="5" Padding="5,2" Margin="0,0,4,0"
+                         VerticalContentAlignment="Center"
+                         TextChanged="TxtResultFilter_TextChanged"
+                         ToolTip="{DynamicResource Tip_ResultExclude}"/>
+                <Button x:Name="BtnClearResultExclude" Grid.Column="6" Content="×" Click="BtnClearResultExclude_Click" Padding="7,2"
+                        ToolTip="{DynamicResource Tip_ClearExclude}"/>
 
-                <!-- 右側: ルーター MC2 API 設定 -->
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="{DynamicResource Label_RouterApi}" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="#CCCCCC"/>
-                    <TextBox x:Name="TxtRouterApiUrl" Text="http://192.168.50.1:9990" Width="165" Padding="5,2" Margin="0,0,6,0"
-                             VerticalContentAlignment="Center" ToolTip="{DynamicResource Tip_RouterApiUrl}"/>
-                    <TextBlock Text="{DynamicResource Label_Secret}" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="#CCCCCC"/>
-                    <TextBox x:Name="TxtRouterSecret" Text="" Width="85" Padding="5,2"
-                             VerticalContentAlignment="Center" ToolTip="{DynamicResource Tip_RouterSecret}"/>
-                </StackPanel>
-            </DockPanel>
+                <TextBlock x:Name="LblResultFilterCount" Grid.Column="7" Text="" VerticalAlignment="Center" Margin="10,0,0,0" Foreground="#9CDCFE"/>
+
+                <!-- ルーターAPIの左側に「クリア」ボタン -->
+                <Button x:Name="BtnClearResults" Grid.Column="9" Content="{DynamicResource Btn_Clear}"
+                        Padding="10,2" Click="BtnClearResults_Click"/>
+
+                <TextBlock Grid.Column="11" Text="{DynamicResource Label_RouterApi}" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="#CCCCCC"/>
+                <TextBox x:Name="TxtRouterApiUrl" Grid.Column="12" Text="http://192.168.50.1:9990" Padding="5,2"
+                         VerticalContentAlignment="Center" ToolTip="{DynamicResource Tip_RouterApiUrl}"/>
+
+                <TextBlock Grid.Column="14" Text="{DynamicResource Label_Secret}" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="#CCCCCC"/>
+                <TextBox x:Name="TxtRouterSecret" Grid.Column="15" Text="" Padding="5,2"
+                         VerticalContentAlignment="Center" ToolTip="{DynamicResource Tip_RouterSecret}"/>
+            </Grid>
 
             <DataGrid Grid.Row="1" x:Name="GridResults" AutoGenerateColumns="False" IsReadOnly="True"
                       CanUserSortColumns="True" Margin="0" GridLinesVisibility="Horizontal"
@@ -795,11 +816,12 @@
                         <MenuItem Header="{DynamicResource Menu_SetAI}" Tag="🤖 AI" Click="MenuAssignRouterGroup_Click"/>
                         <MenuItem Header="{DynamicResource Menu_SetGitHub}" Tag="🐱 GitHub" Click="MenuAssignRouterGroup_Click"/>
                         <MenuItem Header="{DynamicResource Menu_SetChat}" Tag="📲 Chat" Click="MenuAssignRouterGroup_Click"/>
+                        <MenuItem Header="{DynamicResource Menu_SetTwitter}" Tag="🐦 Twitter(X)" Click="MenuAssignRouterGroup_Click"/>
                     </ContextMenu>
                 </DataGrid.ContextMenu>
 
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="#" Binding="{Binding Index}" Width="45">
+                    <DataGridTextColumn Header="#" Binding="{Binding IndexText}" Width="45">
                         <DataGridTextColumn.ElementStyle>
                             <Style TargetType="TextBlock">
                                 <Setter Property="HorizontalAlignment" Value="Right"/>
@@ -826,6 +848,15 @@
                                     </Trigger>
                                     <Trigger Property="Text" Value="DEAD">
                                         <Setter Property="Foreground" Value="#858585"/>
+                                    </Trigger>
+                                    <Trigger Property="Text" Value="計測中...">
+                                        <Setter Property="Foreground" Value="#FFD54F"/>
+                                    </Trigger>
+                                    <Trigger Property="Text" Value="Testing...">
+                                        <Setter Property="Foreground" Value="#FFD54F"/>
+                                    </Trigger>
+                                    <Trigger Property="Text" Value="测速中...">
+                                        <Setter Property="Foreground" Value="#FFD54F"/>
                                     </Trigger>
                                 </Style.Triggers>
                             </Style>
@@ -897,9 +928,15 @@
                       ToolTip="{DynamicResource Tip_SplitterVertical}"/>
 
         <!-- 実行ログ -->
-        <TextBox Grid.Row="5" x:Name="TxtLog" IsReadOnly="True" VerticalScrollBarVisibility="Auto"
-                 TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" Padding="6" Margin="0,0,0,6"/>
-
+        <Grid Grid.Row="5" Margin="0,0,0,6">
+            <TextBox x:Name="TxtLog" IsReadOnly="True" VerticalScrollBarVisibility="Auto"
+                     TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" Padding="6,6,72,6"/>
+            <Button x:Name="BtnClearLog" Content="{DynamicResource Btn_Clear}"
+                    HorizontalAlignment="Right" VerticalAlignment="Top"
+                    Margin="0,6,18,0" Padding="10,3" Opacity="0.9"
+                    Click="BtnClearLog_Click"/>
+        </Grid>
+        
         <!-- ステータスバー -->
         <StatusBar Grid.Row="6">
             <StatusBarItem x:Name="LblStatus" Content="{DynamicResource Status_Init}"/>

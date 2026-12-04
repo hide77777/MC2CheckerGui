@@ -36,6 +36,7 @@
     <sys:String x:Key="Btn_All">全选</sys:String>
     <sys:String x:Key="Btn_None">清空</sys:String>
 	<sys:String x:Key="Btn_Apply">应用</sys:String>
+	<sys:String x:Key="Btn_Clear">清除</sys:String>
 
     <!-- Test Modes -->
     <sys:String x:Key="Mode_Ping204">Gstatics 连通性测试 (204)</sys:String>
@@ -44,6 +45,7 @@
     <sys:String x:Key="Mode_Gemini">Gemini 解锁检测</sys:String>
     <sys:String x:Key="Mode_GoogleSpeed">Google 速度测试</sys:String>
     <sys:String x:Key="Mode_GitHub">GitHub 测速</sys:String>
+	<sys:String x:Key="Mode_Twitter">Twitter 测速</sys:String>
     <sys:String x:Key="Mode_Telegram">Telegram 测速</sys:String>
     <sys:String x:Key="Mode_Cloudflare">Cloudflare 测速</sys:String>
     <sys:String x:Key="Mode_CustomUrl">自定义 URL 测速</sys:String>
@@ -66,6 +68,7 @@
     <sys:String x:Key="Menu_SetAI">指定到 AI</sys:String>
     <sys:String x:Key="Menu_SetGitHub">指定到 GitHub</sys:String>
     <sys:String x:Key="Menu_SetChat">指定到 Chat</sys:String>
+	<sys:String x:Key="Menu_SetTwitter">指定为 Twitter (X)</sys:String>
 
     <!-- DataGrid Columns -->
     <sys:String x:Key="Col_NodeName">节点名称</sys:String>
@@ -78,8 +81,190 @@
     <sys:String x:Key="Col_Response">延迟</sys:String>
     <sys:String x:Key="Col_IPv6">IPv6</sys:String>
     <sys:String x:Key="Col_Details">详情</sys:String>
+	
+	<!-- Logs, Status & Dialogs -->
+    <sys:String x:Key="Status_Ready">完成</sys:String>
+    <sys:String x:Key="Status_Cancelled">已中断</sys:String>
+    <sys:String x:Key="Status_Cancelling">正在中断...</sys:String>
+    <sys:String x:Key="Status_ErrorExit">异常结束</sys:String>
+    <sys:String x:Key="Status_LoadError">加载失败</sys:String>
+    <sys:String x:Key="Status_ToolError">工具下载失败</sys:String>
+    <sys:String x:Key="Status_ToolsUpdated">最新工具下载并更新完成</sys:String>
+    <sys:String x:Key="Status_LoadingLocalYaml">正在读取本地缓存 YAML...</sys:String>
+    <sys:String x:Key="Status_UpdatingSub">正在下载更新最新订阅...</sys:String>
+    <sys:String x:Key="Status_DownloadingSub">正在下载订阅...</sys:String>
+    <sys:String x:Key="Status_StartingMihomo">正在启动 Mihomo 核心并解析节点...</sys:String>
+    <sys:String x:Key="Status_LoadedFmt">加载完成 [{0}] ({1} 个节点)</sys:String>
+    <sys:String x:Key="Status_ParallelPing">并发连通性检测中 ({0}/{1})</sys:String>
+    <sys:String x:Key="Status_ParallelCheck">并发检测中 ({0}/{1})</sys:String>
+    <sys:String x:Key="Status_TestingNode">正在测试 ({0}/{1}): {2}</sys:String>
+    <sys:String x:Key="Status_YtSpeedNode">[测速] ({0}/{1}): {2}</sys:String>
+    <sys:String x:Key="Status_YtRegionNode">[送中检测] ({0}/{1}): {2}</sys:String>
+    <sys:String x:Key="Status_GoogleNode">Google 响应与测速中 ({0}/{1}): {2}</sys:String>
+    <sys:String x:Key="Status_ExportedFmt">已导出结果: {0}</sys:String>
+
+    <sys:String x:Key="Source_LocalYaml">本地YAML</sys:String>
+    <sys:String x:Key="Source_Updated">最新更新</sys:String>
+    <sys:String x:Key="Source_Downloaded">新下载</sys:String>
+
+    <sys:String x:Key="Summary_PingFmt">可用(OK): {0} / 失效(DEAD): {1}</sys:String>
+    <sys:String x:Key="Summary_RegionFmt">OK: {0} / 送中(CN): {1} / DEAD: {2}</sys:String>
+    <sys:String x:Key="Summary_GeminiFmt">OK: {0} / NG: {1} / DEAD: {2}</sys:String>
+    <sys:String x:Key="Summary_YtBothFmt">OK: {0} / CN: {1} / DEAD: {2} / 测速成功: {3}</sys:String>
+    <sys:String x:Key="Summary_SpeedFmt">测速成功: {0} / 失败: {1}</sys:String>
+
+    <sys:String x:Key="Log_ToolsUpdated">所有依赖工具已获取并更新完成。</sys:String>
+    <sys:String x:Key="Log_ToolErrorFmt">GitHub 工具获取失败: {0}</sys:String>
+    <sys:String x:Key="Log_AutoDownloadMihomo">未找到 mihomo.exe，正在从 GitHub 自动下载...</sys:String>
+    <sys:String x:Key="Log_AutoDownloadYtDlp">未找到 yt-dlp.exe，正在从 GitHub 自动下载...</sys:String>
+    <sys:String x:Key="Log_LocalYamlLoaded">已加载本地 YAML: {0} ({1:F1} KB / 更新时间: {2})</sys:String>
+    <sys:String x:Key="Log_DownloadSubscription">正在下载订阅: {0}</sys:String>
+    <sys:String x:Key="Log_SubscriptionDownloaded">已保存订阅 YAML: {0} ({1:F1} KB)</sys:String>
+    <sys:String x:Key="Log_NodesLoaded">节点加载完成 [{0}]: 有效 {1} 个 (排除 {2} 个)</sys:String>
+    <sys:String x:Key="Log_SubLoadErrorFmt">订阅加载错误: {0}</sys:String>
+    <sys:String x:Key="Log_TestStartedFmt">开始测试 [{0}]: 已选节点 {1} 个</sys:String>
+    <sys:String x:Key="Log_ParallelRunningFmt">正在执行并发检测 ({0}并发): {1} ...</sys:String>
+    <sys:String x:Key="Log_SwitchFailedFmt">切换失败: {0}</sys:String>
+    <sys:String x:Key="Log_ParallelDoneFmt">并发检测完成: 共 {0} 个</sys:String>
+    <sys:String x:Key="Log_AllTestsDone">所有已选节点测试完成。</sys:String>
+    <sys:String x:Key="Log_CancelledByUser">用户已取消测试。</sys:String>
+    <sys:String x:Key="Log_ExecErrorFmt">执行错误: {0}</sys:String>
+    <sys:String x:Key="Log_TotalTrafficMbFmt">{0} (总接收流量: {1:F1} MB)</sys:String>
+    <sys:String x:Key="Log_TotalTrafficGbFmt">{0} (总接收流量: {1:F1} MB / {2:F2} GB)</sys:String>
+    <sys:String x:Key="Log_ExportedFmt">测试结果已导出: {0} ({1} 条)</sys:String>
+    <sys:String x:Key="Log_ExportErrorFmt">导出结果失败: {0}</sys:String>
+    <sys:String x:Key="Log_SpeedDoneFmt">完成 (平均 {0:F2} MB/s / 共 {1:F1} MB)</sys:String>
+    <sys:String x:Key="Log_RegionDoneFmt">完成 ({0})</sys:String>
+    <sys:String x:Key="Log_Timeout">超时</sys:String>
+    <sys:String x:Key="Log_GoogleProbing">正在检测 Google 各服务响应与 IP...</sys:String>
+    <sys:String x:Key="Detail_YtTimeout">视频下载超时 / 响应异常</sys:String>
+
+    <sys:String x:Key="Dlg_MissingSubUrl">请输入订阅链接 URL。</sys:String>
+    <sys:String x:Key="Dlg_NoSubLoaded">请先执行“导入/加载订阅”。</sys:String>
+    <sys:String x:Key="Dlg_NoNodeSelected">请在当前显示的节点中选择至少 1 个节点。</sys:String>
+    <sys:String x:Key="Dlg_MissingTargetUrl">请输入测试目标 URL。</sys:String>
+    <sys:String x:Key="Dlg_NoResults">没有可导出的测试结果。</sys:String>
+    <sys:String x:Key="Dlg_SelectMihomo">选择 mihomo.exe</sys:String>
+    <sys:String x:Key="Dlg_SelectYtDlp">选择 yt-dlp.exe</sys:String>
+    <sys:String x:Key="Dlg_ExportTitle">导出测试结果</sys:String>
+    <sys:String x:Key="Dlg_ExeFilter">可执行文件 (*.exe)|*.exe|所有文件 (*.*)|*.*</sys:String>
+    <sys:String x:Key="Dlg_ExportFilter">CSV 文件 (*.csv)|*.csv|文本文件 (*.txt)|*.txt</sys:String>
 
     <!-- Status Bar -->
     <sys:String x:Key="Status_Init">请先导入订阅。</sys:String>
+	<sys:String x:Key="Log_UpdatingSub">正在更新下载订阅: {0}</sys:String>
+	<sys:String x:Key="Log_DownloadingSub">正在下载订阅: {0}</sys:String>
+	
+	<!-- Filter, Router, Telegram & Measurement Details -->
+    <sys:String x:Key="Label_FilterShowingFmt">显示中: {0} / {1} 条</sys:String>
+
+    <sys:String x:Key="Status_RouterNoUrl">未填写路由器 API URL</sys:String>
+    <sys:String x:Key="Status_RouterFetching">获取中...</sys:String>
+    <sys:String x:Key="Status_RouterFetched">获取完成 ({0} 组)</sys:String>
+    <sys:String x:Key="Status_RouterFetchFailFmt">获取失败: {0}</sys:String>
+    <sys:String x:Key="Status_RouterSwitchedFmt">已切换: [{0}] -> {1}</sys:String>
+    <sys:String x:Key="Status_RouterSwitchFailFmt">切换失败: {0}</sys:String>
+    <sys:String x:Key="Status_RouterAssignDoneFmt">路由器切换完成 [{0}]: {1} -> {2}</sys:String>
+
+    <sys:String x:Key="Log_RouterAssignFmt">路由器节点已更改 [{0}]: {1} -> {2}</sys:String>
+    <sys:String x:Key="Log_RouterAssignErrFmt">路由器切换错误 [{0}]: {1}</sys:String>
+    <sys:String x:Key="Log_RouterGroupSwitchFmt">策略组切换: [{0}] -> {1}</sys:String>
+    <sys:String x:Key="Log_TgConfigSavedFmt">已保存 Telegram 配置: {0}</sys:String>
+    <sys:String x:Key="Log_TgConfigSaveErrFmt">Telegram 配置保存失败: {0}</sys:String>
+
+    <sys:String x:Key="Dlg_SelectRowRightClick">请先右键点击要选择的节点行。</sys:String>
+    <sys:String x:Key="Dlg_MissingRouterUrl">请输入路由器 API URL。</sys:String>
+    <sys:String x:Key="Dlg_RouterAuth401">认证失败 (401)，请输入路由器 Secret。</sys:String>
+    <sys:String x:Key="Dlg_RouterGroupNotFoundFmt">路由器中不存在策略组 [{0}]。</sys:String>
+    <sys:String x:Key="Dlg_RouterNodeNotFoundFmt">路由器中未找到该节点，或不在策略组 [{0}] 中。&#x0a;&#x0a;已选节点: {1}&#x0a;详情: {2}{3}</sys:String>
+    <sys:String x:Key="Dlg_RouterNodeSampleHeaderFmt">&#x0a;&#x0a;【路由器 [{0}] 内节点示例（共 {1} 个）】&#x0a;• </sys:String>
+    <sys:String x:Key="Dlg_RouterConnErrFmt">连接路由器或切换节点失败:&#x0a;{0}</sys:String>
+
+    <sys:String x:Key="Tg_SetupTitle">Telegram 首次配置</sys:String>
+    <sys:String x:Key="Tg_ApiIdLabel">API ID (纯数字):</sys:String>
+    <sys:String x:Key="Tg_ApiIdHint">从 my.telegram.org 获取的 App api_id</sys:String>
+    <sys:String x:Key="Tg_ApiHashLabel">API Hash (32位字母数字):</sys:String>
+    <sys:String x:Key="Tg_ApiHashHint">从 my.telegram.org 获取的 App api_hash</sys:String>
+    <sys:String x:Key="Tg_PhoneLabel">手机号码 (带国际区号):</sys:String>
+    <sys:String x:Key="Tg_PhoneHint">例如: +8613800138000 / +819012345678</sys:String>
+    <sys:String x:Key="Tg_BtnCancel">取消</sys:String>
+    <sys:String x:Key="Tg_BtnSaveStart">保存并开始</sys:String>
+    <sys:String x:Key="Tg_FillAllFields">请完整填写全部 3 项信息。</sys:String>
+    <sys:String x:Key="Tg_CodeTitle">Telegram 验证码</sys:String>
+    <sys:String x:Key="Tg_CodePrompt">请输入 Telegram 客户端收到的验证码:</sys:String>
+    <sys:String x:Key="Tg_2faTitle">Telegram 两步验证</sys:String>
+    <sys:String x:Key="Tg_2faPrompt">请输入两步验证密码:</sys:String>
+
+    <sys:String x:Key="Detail_DualOkFmt">v4: {0:F0} ms / v6: {1:F0} ms</sys:String>
+    <sys:String x:Key="Detail_DualV4OnlyFmt">v4响应 {0:F0} ms (无v6)</sys:String>
+    <sys:String x:Key="Detail_DualV6OnlyFmt">v6响应 {0:F0} ms (无v4)</sys:String>
+    <sys:String x:Key="Detail_DualDead">IPv4 / IPv6 均无响应</sys:String>
+    <sys:String x:Key="Detail_GoogleSpeedFmt">首包 {0:F0}ms | 下载 {1:F2}s ({2:F2} MB)</sys:String>
+    <sys:String x:Key="Detail_ConnTimeout">无法连接 / 超时</sys:String>
+    <sys:String x:Key="Detail_Unknown">未知</sys:String>
+    <sys:String x:Key="Detail_YtCnFmt">确定送中 (GL={0})</sys:String>
+    <sys:String x:Key="Detail_YtOkFmt">地区 = {0}</sys:String>
+    <sys:String x:Key="Detail_YtRestrictedFmt">受限 / HTTP {0} / GL={1}</sys:String>
+    <sys:String x:Key="Detail_GemConsentFmt">重定向至同意页 (地区: {0} / HTTP {1})</sys:String>
+    <sys:String x:Key="Detail_GemUnsupportedFmt">不支持的地区 (地区: {0} / HTTP {1})</sys:String>
+    <sys:String x:Key="Detail_GemUnlockedFmt">已解锁 (地区: {0})</sys:String>
+    <sys:String x:Key="Detail_GemUndeterminedFmt">无法判定 (地区: {0} / HTTP {1})</sys:String>
+    <sys:String x:Key="Detail_ConnClosed">连接已关闭</sys:String>
+    <sys:String x:Key="Detail_DirectTimeout">超时 / 响应异常</sys:String>
+    <sys:String x:Key="Detail_TgUrlInvalid">URL格式错误 (例: https://t.me/频道名/消息ID)</sys:String>
+    <sys:String x:Key="Detail_TgChannelNotFound">未找到公开频道</sys:String>
+    <sys:String x:Key="Detail_TgNoMedia">指定消息中不包含视频或文件</sys:String>
+    <sys:String x:Key="Detail_TgRecvTimeout">接收数据超时</sys:String>
+    <sys:String x:Key="Detail_TgConnTimeout">连接超时 (不支持 IPv6 或无响应)</sys:String>
+    <sys:String x:Key="Detail_TgMtprotoErrFmt">MTProto错误: {0}</sys:String>
+    <sys:String x:Key="Status_TgSocksConnectingFmt">正在连接 SOCKS5 ({0}:{1})...</sys:String>
+    <sys:String x:Key="Status_TgHandshakeFmt">已连接 ({0}) / 正在进行 MTProto 握手...</sys:String>
+    <sys:String x:Key="Status_TgIpv6FallbackFmt">IPv4连接失败 ({0}) -> 正在尝试 IPv6 ([{1}]:{2})...</sys:String>
+    <sys:String x:Key="Status_TgIpv6HandshakeFmt">IPv6已连接 ([{0}]) / 正在进行 MTProto 握手...</sys:String>
+    <sys:String x:Key="Status_TgCheckingLogin">正在检查 Telegram 登录状态...</sys:String>
+    <sys:String x:Key="Status_TgFetchingMsgFmt">正在获取消息 ({0}/{1})...</sys:String>
+    <sys:String x:Key="Status_TgDownloadingFmt">开始下载 (DC{0})...</sys:String>
+
+    <sys:String x:Key="Export_CsvHeader">#,节点名称,状态,地区,平均(MB/s),峰值(MB/s),已接收(MB),IPv4,IPv4延迟(ms),IPv6,IPv6延迟(ms),详情</sys:String>
+    <sys:String x:Key="Export_TxtTitle"> MC2 Checker 测试结果报告</sys:String>
+    <sys:String x:Key="Export_TxtDateFmt"> 导出时间 : {0}</sys:String>
+    <sys:String x:Key="Export_TxtModeFmt"> 测试模式 : {0}</sys:String>
+    <sys:String x:Key="Export_TxtUrlFmt"> 目标URL  : {0}</sys:String>
+    <sys:String x:Key="Export_TxtSummaryFmt"> 汇总结果 : {0}</sys:String>
+    <sys:String x:Key="Export_TxtCountFmt"> 导出数量 : {0} 条</sys:String>
+    <sys:String x:Key="Export_TxtAvgLabel">平均</sys:String>
+    <sys:String x:Key="Export_TxtPeakLabel">峰值</sys:String>
+    <sys:String x:Key="Export_TxtRecvLabel">接收</sys:String>
+	
+	<!-- Twitter Speed Test -->
+    <sys:String x:Key="Status_TwitterNode">Twitter 测速中 ({0}/{1}): {2}</sys:String>
+    <sys:String x:Key="Log_TwitterProbing">正在检测 X 网页、图片及视频 CDN...</sys:String>
+    <sys:String x:Key="Row_TwitterImg">  └ 图片 (pbs.twimg.com)</sys:String>
+    <sys:String x:Key="Row_TwitterVid">  └ 视频 (video.twimg.com)</sys:String>
+    <sys:String x:Key="Detail_TwSiteOkFmt">[网页] x.com (HTTP {0}) / 首包 {1:F0}ms</sys:String>
+    <sys:String x:Key="Detail_TwSiteNgFmt">[网页] HTTP {0} / 访问受限</sys:String>
+    <sys:String x:Key="Detail_TwImgOkFmt">[图片] 3并发 / 首包 {0:F0}ms / 下载 {1:F2}s</sys:String>
+    <sys:String x:Key="Detail_TwVidOkFmt">[视频] 3并发 / 首包 {0:F0}ms / 下载 {1:F2}s</sys:String>
+	
+	<!-- Real-time Status & yt-dlp Stages -->
+    <sys:String x:Key="Status_Measuring">测速中...</sys:String>
+    <sys:String x:Key="Status_Waiting">等待中</sys:String>
+    <sys:String x:Key="Stage_YtDlpStarting">正在启动 yt-dlp...</sys:String>
+    <sys:String x:Key="Stage_YtConnecting">正在连接 YouTube...</sys:String>
+    <sys:String x:Key="Stage_YtFetchingPage">正在获取视频页面...</sys:String>
+    <sys:String x:Key="Stage_YtFetchingApi">正在获取播放器 API 信息...</sys:String>
+    <sys:String x:Key="Stage_YtFetchingM3u8">正在获取流媒体信息 (m3u8)...</sys:String>
+    <sys:String x:Key="Stage_YtFormatFmt">已选定视频格式 ({0}) / 正在连接...</sys:String>
+    <sys:String x:Key="Stage_YtConnectingCdn">正在连接视频 CDN (googlevideo)...</sys:String>
+    <sys:String x:Key="Stage_YtReceivingFmt">正在接收视频 {0:F1}MB</sys:String>
+    <sys:String x:Key="Stage_YtCheckingRegion">正在检测 YouTube 地区...</sys:String>
+    <sys:String x:Key="Stage_DirectDownloading">正在测量下载速度...</sys:String>
+    <sys:String x:Key="Stage_TwConnecting">正在连接 x.com...</sys:String>
+    <sys:String x:Key="Stage_TwSiteDone">x.com 完成</sys:String>
+    <sys:String x:Key="Stage_TwMeasuringImg">正在测量图片 CDN...</sys:String>
+    <sys:String x:Key="Stage_TwImgDone">图片 CDN 完成</sys:String>
+    <sys:String x:Key="Stage_TwMeasuringVid">正在测量视频 CDN...</sys:String>
+    <sys:String x:Key="Stage_TgConnecting">正在连接 Telegram...</sys:String>
+    <sys:String x:Key="Stage_GoogleMeasuring">正在测量 Google CDN...</sys:String>
 
 </ResourceDictionary>

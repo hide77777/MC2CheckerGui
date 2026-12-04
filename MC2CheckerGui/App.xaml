@@ -6,7 +6,7 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <!-- ベース言語（英語） -->
-                <ResourceDictionary Source="Resources/Strings.en.xaml"/>
+                <ResourceDictionary Source="Resources/Strings.ja.xaml"/>
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

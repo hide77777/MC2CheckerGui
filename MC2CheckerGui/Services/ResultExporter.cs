@@ -11,13 +11,13 @@ public static class ResultExporter
     public static void ExportToCsv(string filePath, IReadOnlyList<MeasureResult> items)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("#,ノード名,判定,地域,平均(MB/s),最大(MB/s),受信(MB),IPv4,IPv4応答(ms),IPv6,IPv6応答(ms),詳細");
+        sb.AppendLine(LocalizationService.Get("Export_CsvHeader"));
 
         foreach (var r in items)
         {
             var cols = new[]
             {
-                r.Index.ToString(),
+                r.IndexText,
                 EscapeCsv(r.Node),
                 EscapeCsv(r.Status),
                 EscapeCsv(r.RegionCode),
@@ -40,17 +40,21 @@ public static class ResultExporter
     {
         var sb = new StringBuilder();
         sb.AppendLine("================================================================================");
-        sb.AppendLine(" MC2 Checker 測定結果レポート");
-        sb.AppendLine($" 出力日時 : {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
-        sb.AppendLine($" 測定モード: {modeText}");
-        sb.AppendLine($" 対象URL  : {targetUrl}");
+        sb.AppendLine(LocalizationService.Get("Export_TxtTitle"));
+        sb.AppendLine(LocalizationService.Format("Export_TxtDateFmt", $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}"));
+        sb.AppendLine(LocalizationService.Format("Export_TxtModeFmt", modeText));
+        sb.AppendLine(LocalizationService.Format("Export_TxtUrlFmt", targetUrl));
         if (!string.IsNullOrWhiteSpace(summary))
         {
-            sb.AppendLine($" 集計結果 : {summary}");
+            sb.AppendLine(LocalizationService.Format("Export_TxtSummaryFmt", summary));
         }
-        sb.AppendLine($" 出力件数 : {items.Count} 件");
+        sb.AppendLine(LocalizationService.Format("Export_TxtCountFmt", items.Count));
         sb.AppendLine("================================================================================");
         sb.AppendLine();
+
+        string avgLabel = LocalizationService.Get("Export_TxtAvgLabel");
+        string peakLabel = LocalizationService.Get("Export_TxtPeakLabel");
+        string recvLabel = LocalizationService.Get("Export_TxtRecvLabel");
 
         foreach (var r in items)
         {
@@ -61,7 +65,7 @@ public static class ResultExporter
             string v6Lat = r.Ipv6LatencyMs.HasValue ? $"{r.Ipv6LatencyMs.Value:F0}ms" : "-";
 
             sb.AppendLine($"[{r.Status,-4}] ({r.RegionCode,-4}) #{r.Index} {r.Node}");
-            sb.AppendLine($"       平均: {avgStr,-12} | 最大: {peakStr,-12} | 受信: {totalStr,-9} | IPv4: {r.Ipv4} ({v4Lat}) | IPv6: {r.Ipv6} ({v6Lat}) | {r.Detail}");
+            sb.AppendLine($"       {avgLabel}: {avgStr,-12} | {peakLabel}: {peakStr,-12} | {recvLabel}: {totalStr,-9} | IPv4: {r.Ipv4} ({v4Lat}) | IPv6: {r.Ipv6} ({v6Lat}) | {r.Detail}");
         }
 
         File.WriteAllText(filePath, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
