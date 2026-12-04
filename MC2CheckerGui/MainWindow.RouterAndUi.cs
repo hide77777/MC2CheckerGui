@@ -1,69 +1,56 @@
 ﻿using System;
-using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.IO;
 using System.Linq;
 using System.Net;
-using System.Net.Http;
-using System.Net.Http.Headers;
-using System.Text;
-using System.Text.Json;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 using MC2CheckerGui.Models;
 using MC2CheckerGui.Services;
 
 namespace MC2CheckerGui;
 
+/// <summary>ルーターグループ管理 UI および Telegram 設定入力ダイアログ。</summary>
 public partial class MainWindow
 {
+    private static readonly SolidColorBrush DialogBgBrush = CreateFrozenBrush(30, 30, 30);
+    private static readonly SolidColorBrush DialogInputBgBrush = CreateFrozenBrush(45, 45, 48);
+    private static readonly SolidColorBrush DialogBorderBrush = CreateFrozenBrush(85, 85, 92);
+
     private readonly ObservableCollection<RouterProxyGroupItem> _routerGroups = new();
-    private bool _isLoadingRouterGroups = false;
+    private bool _isLoadingRouterGroups;
+
+    private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)
+    {
+        var brush = new SolidColorBrush(Color.FromRgb(r, g, b));
+        brush.Freeze();
+        return brush;
+    }
 
     private TelegramConfig? LoadOrPromptTelegramConfig()
     {
-        try
-        {
-            if (File.Exists(TgConfigPath))
-            {
-                var json = File.ReadAllText(TgConfigPath, Encoding.UTF8);
-                var saved = JsonSerializer.Deserialize<TelegramConfig>(json);
-                if (saved != null &&
-                    !string.IsNullOrWhiteSpace(saved.ApiId) &&
-                    !string.IsNullOrWhiteSpace(saved.ApiHash) &&
-                    !string.IsNullOrWhiteSpace(saved.Phone))
-                {
-                    return saved;
-                }
-            }
-        }
-        catch { }
+        var saved = SettingsService.LoadTelegramConfig();
+        if (saved != null) return saved;
 
         var entered = PromptTelegramConfig();
         if (entered == null) return null;
 
         try
         {
-            Directory.CreateDirectory(ToolsDir);
-            var json = JsonSerializer.Serialize(entered, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(TgConfigPath, json, new UTF8Encoding(false));
-            AppendLog(LocalizationService.Format("Log_TgConfigSavedFmt", TgConfigPath));
+            SettingsService.SaveTelegramConfig(entered);
+            AppendLog(LocalizationService.Format("Log_TgConfigSavedFmt", SettingsService.TgConfigPath));
         }
         catch (Exception ex)
         {
             AppendLog(LocalizationService.Format("Log_TgConfigSaveErrFmt", ex.Message));
         }
-
         return entered;
     }
 
     private TelegramConfig? PromptTelegramConfig()
     {
-        var darkBg = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(30, 30, 30));
-        var inputBg = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(45, 45, 48));
-        var borderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(85, 85, 92));
-
         var win = new Window
         {
             Title = LocalizationService.Get("Tg_SetupTitle"),
@@ -72,22 +59,21 @@ public partial class MainWindow
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Owner = this,
             ResizeMode = ResizeMode.NoResize,
-            Background = darkBg,
-            Foreground = System.Windows.Media.Brushes.White
+            Background = DialogBgBrush,
+            Foreground = Brushes.White
         };
 
         var panel = new StackPanel { Margin = new Thickness(16) };
-
-        TextBox CreateInput(string label, string hint)
+        TextBox AddInput(string labelKey, string hintKey)
         {
-            panel.Children.Add(new TextBlock { Text = label, Margin = new Thickness(0, 0, 0, 3) });
+            panel.Children.Add(new TextBlock { Text = LocalizationService.Get(labelKey), Margin = new Thickness(0, 0, 0, 3) });
             var tb = new TextBox
             {
-                ToolTip = hint,
-                Background = inputBg,
-                Foreground = System.Windows.Media.Brushes.White,
-                CaretBrush = System.Windows.Media.Brushes.White,
-                BorderBrush = borderBrush,
+                ToolTip = LocalizationService.Get(hintKey),
+                Background = DialogInputBgBrush,
+                Foreground = Brushes.White,
+                CaretBrush = Brushes.White,
+                BorderBrush = DialogBorderBrush,
                 Padding = new Thickness(5, 3, 5, 3),
                 Margin = new Thickness(0, 0, 0, 10)
             };
@@ -95,9 +81,9 @@ public partial class MainWindow
             return tb;
         }
 
-        var tbApiId = CreateInput(LocalizationService.Get("Tg_ApiIdLabel"), LocalizationService.Get("Tg_ApiIdHint"));
-        var tbApiHash = CreateInput(LocalizationService.Get("Tg_ApiHashLabel"), LocalizationService.Get("Tg_ApiHashHint"));
-        var tbPhone = CreateInput(LocalizationService.Get("Tg_PhoneLabel"), LocalizationService.Get("Tg_PhoneHint"));
+        var tbApiId = AddInput("Tg_ApiIdLabel", "Tg_ApiIdHint");
+        var tbApiHash = AddInput("Tg_ApiHashLabel", "Tg_ApiHashHint");
+        var tbPhone = AddInput("Tg_PhoneLabel", "Tg_PhoneHint");
 
         var btnPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 4, 0, 0) };
         var btnCancel = new Button { Content = LocalizationService.Get("Tg_BtnCancel"), Width = 85, Margin = new Thickness(0, 0, 8, 0), IsCancel = true };
@@ -123,7 +109,6 @@ public partial class MainWindow
         btnPanel.Children.Add(btnOk);
         panel.Children.Add(btnPanel);
         win.Content = panel;
-
         return win.ShowDialog() == true ? result : null;
     }
 
@@ -137,8 +122,8 @@ public partial class MainWindow
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Owner = this,
             ResizeMode = ResizeMode.NoResize,
-            Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(30, 30, 30)),
-            Foreground = System.Windows.Media.Brushes.White
+            Background = DialogBgBrush,
+            Foreground = Brushes.White
         };
         var panel = new StackPanel { Margin = new Thickness(14) };
         panel.Children.Add(new TextBlock { Text = message, Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap });
@@ -151,24 +136,19 @@ public partial class MainWindow
         return win.ShowDialog() == true ? tb.Text.Trim() : null;
     }
 
-    private void GridResults_PreviewMouseRightButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private void GridResults_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
     {
         var dep = e.OriginalSource as DependencyObject;
         while (dep != null && dep is not DataGridRow)
-        {
-            dep = System.Windows.Media.VisualTreeHelper.GetParent(dep);
-        }
+            dep = VisualTreeHelper.GetParent(dep);
 
         if (dep is DataGridRow row)
-        {
             GridResults.SelectedItem = row.Item;
-        }
     }
 
     private async void MenuAssignRouterGroup_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not MenuItem menuItem || menuItem.Tag is not string groupName) return;
-
+        if (sender is not MenuItem { Tag: string groupName } menuItem) return;
         if (GridResults.SelectedItem is not MeasureResult selectedResult)
         {
             MessageBox.Show(LocalizationService.Get("Dlg_SelectRowRightClick"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
@@ -182,84 +162,34 @@ public partial class MainWindow
             return;
         }
 
-        var targetResult = selectedResult.SubOrder == 0
+        var parentRow = selectedResult.SubOrder == 0
             ? selectedResult
             : (_results.FirstOrDefault(r => r.Index == selectedResult.Index && r.SubOrder == 0) ?? selectedResult);
-        var rawNode = targetResult.Node;
         var label = menuItem.Header?.ToString() ?? groupName;
 
         try
         {
-            var handler = new SocketsHttpHandler { UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(3) };
-            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5) };
+            var res = await RouterApiService.AssignNodeAsync(baseUrl, TxtRouterSecret.Text.Trim(), groupName, parentRow.Node);
 
-            var secret = TxtRouterSecret.Text.Trim();
-            if (!string.IsNullOrEmpty(secret))
-            {
-                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", secret);
-            }
-
-            var url = $"{baseUrl}/proxies/{Uri.EscapeDataString(groupName)}";
-            string targetNode = rawNode;
-            var groupNodes = new List<string>();
-
-            using (var getResp = await client.GetAsync(url))
-            {
-                if (getResp.StatusCode == HttpStatusCode.Unauthorized)
-                {
-                    MessageBox.Show(LocalizationService.Get("Dlg_RouterAuth401"), "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-                if (getResp.StatusCode == HttpStatusCode.NotFound)
-                {
-                    MessageBox.Show(LocalizationService.Format("Dlg_RouterGroupNotFoundFmt", groupName), "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return;
-                }
-
-                if (getResp.IsSuccessStatusCode)
-                {
-                    var groupJson = await getResp.Content.ReadAsStringAsync();
-                    using var doc = JsonDocument.Parse(groupJson);
-                    if (doc.RootElement.TryGetProperty("all", out var allElem) && allElem.ValueKind == JsonValueKind.Array)
-                    {
-                        foreach (var item in allElem.EnumerateArray())
-                        {
-                            var name = item.GetString();
-                            if (!string.IsNullOrEmpty(name)) groupNodes.Add(name);
-                        }
-                    }
-
-                    if (groupNodes.Count > 0)
-                    {
-                        var exact = groupNodes.FirstOrDefault(n => string.Equals(n, rawNode, StringComparison.Ordinal));
-                        var suffix = exact ?? groupNodes.FirstOrDefault(n => n.EndsWith(rawNode, StringComparison.Ordinal));
-                        var contains = suffix ?? groupNodes.FirstOrDefault(n => n.Contains(rawNode, StringComparison.OrdinalIgnoreCase));
-                        if (contains != null) targetNode = contains;
-                    }
-                }
-            }
-
-            var payload = JsonSerializer.Serialize(new { name = targetNode });
-            using var content = new StringContent(payload, Encoding.UTF8, "application/json");
-            using var resp = await client.PutAsync(url, content);
-
-            if (resp.StatusCode == HttpStatusCode.Unauthorized)
+            if (res.StatusCode == HttpStatusCode.Unauthorized)
             {
                 MessageBox.Show(LocalizationService.Get("Dlg_RouterAuth401"), "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-            if (resp.StatusCode == HttpStatusCode.BadRequest)
+            if (res.StatusCode == HttpStatusCode.NotFound)
             {
-                var errBody = await resp.Content.ReadAsStringAsync();
-                var sampleHint = groupNodes.Count > 0
-                    ? LocalizationService.Format("Dlg_RouterNodeSampleHeaderFmt", groupName, groupNodes.Count) + string.Join("\n• ", groupNodes.Take(5))
+                MessageBox.Show(LocalizationService.Format("Dlg_RouterGroupNotFoundFmt", groupName), "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            if (res.StatusCode == HttpStatusCode.BadRequest)
+            {
+                var sampleHint = res.GroupNodes.Count > 0
+                    ? LocalizationService.Format("Dlg_RouterNodeSampleHeaderFmt", groupName, res.GroupNodes.Count) + string.Join("\n• ", res.GroupNodes.Take(5))
                     : "";
-                MessageBox.Show(LocalizationService.Format("Dlg_RouterNodeNotFoundFmt", groupName, rawNode, errBody, sampleHint),
+                MessageBox.Show(LocalizationService.Format("Dlg_RouterNodeNotFoundFmt", groupName, parentRow.Node, res.ErrorBody, sampleHint),
                     "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
-
-            resp.EnsureSuccessStatusCode();
 
             var matchedGroup = _routerGroups.FirstOrDefault(g =>
                 string.Equals(g.GroupName, groupName, StringComparison.OrdinalIgnoreCase) ||
@@ -270,17 +200,14 @@ public partial class MainWindow
                 _isLoadingRouterGroups = true;
                 try
                 {
-                    matchedGroup.CurrentNode = targetNode;
-                    LblRouterGroupStatus.Text = LocalizationService.Format("Status_RouterSwitchedFmt", matchedGroup.GroupName, targetNode);
+                    matchedGroup.CurrentNode = res.ResolvedNode;
+                    LblRouterGroupStatus.Text = LocalizationService.Format("Status_RouterSwitchedFmt", matchedGroup.GroupName, res.ResolvedNode);
                 }
-                finally
-                {
-                    _isLoadingRouterGroups = false;
-                }
+                finally { _isLoadingRouterGroups = false; }
             }
 
-            LblStatus.Content = LocalizationService.Format("Status_RouterAssignDoneFmt", label, groupName, targetNode);
-            AppendLog(LocalizationService.Format("Log_RouterAssignFmt", label, groupName, targetNode));
+            LblStatus.Content = LocalizationService.Format("Status_RouterAssignDoneFmt", label, groupName, res.ResolvedNode);
+            AppendLog(LocalizationService.Format("Log_RouterAssignFmt", label, groupName, res.ResolvedNode));
         }
         catch (Exception ex)
         {
@@ -290,9 +217,7 @@ public partial class MainWindow
     }
 
     private async void BtnRefreshRouterGroups_Click(object sender, RoutedEventArgs e)
-    {
-        await LoadRouterProxyGroupsAsync();
-    }
+        => await LoadRouterProxyGroupsAsync();
 
     private async Task LoadRouterProxyGroupsAsync()
     {
@@ -307,73 +232,9 @@ public partial class MainWindow
         LblRouterGroupStatus.Text = LocalizationService.Get("Status_RouterFetching");
         try
         {
-            var handler = new SocketsHttpHandler { UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(3) };
-            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5) };
-
-            var secret = TxtRouterSecret.Text.Trim();
-            if (!string.IsNullOrEmpty(secret))
-            {
-                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", secret);
-            }
-
-            using var resp = await client.GetAsync($"{baseUrl}/proxies");
-            resp.EnsureSuccessStatusCode();
-
-            var json = await resp.Content.ReadAsStringAsync();
-            using var doc = JsonDocument.Parse(json);
-
-            string[] targetGroups = ["总模式", "YouTube", "Google", "AI", "GitHub", "Chat", "Twitter(X)"];
-
-            var list = new List<RouterProxyGroupItem>();
-            if (doc.RootElement.TryGetProperty("proxies", out var proxiesObj) && proxiesObj.ValueKind == JsonValueKind.Object)
-            {
-                foreach (var prop in proxiesObj.EnumerateObject())
-                {
-                    var name = prop.Name;
-                    var obj = prop.Value;
-                    var type = obj.TryGetProperty("type", out var tProp) ? tProp.GetString() ?? "" : "";
-
-                    if (type is not ("Selector" or "URLTest" or "Fallback" or "LoadBalance")) continue;
-
-                    int targetIndex = Array.FindIndex(targetGroups, t =>
-                        string.Equals(name, t, StringComparison.OrdinalIgnoreCase) ||
-                        name.EndsWith(" " + t, StringComparison.OrdinalIgnoreCase));
-
-                    if (targetIndex < 0) continue;
-
-                    var now = obj.TryGetProperty("now", out var nowProp) ? nowProp.GetString() ?? "" : "";
-                    var all = new List<string>();
-                    if (obj.TryGetProperty("all", out var allProp) && allProp.ValueKind == JsonValueKind.Array)
-                    {
-                        foreach (var n in allProp.EnumerateArray())
-                        {
-                            var s = n.GetString();
-                            if (!string.IsNullOrEmpty(s)) all.Add(s);
-                        }
-                    }
-
-                    list.Add(new RouterProxyGroupItem
-                    {
-                        GroupName = name,
-                        GroupType = type,
-                        CurrentNode = now,
-                        AllNodes = all
-                    });
-                }
-
-                list = list.OrderBy(x =>
-                {
-                    int idx = Array.FindIndex(targetGroups, t =>
-                        string.Equals(x.GroupName, t, StringComparison.OrdinalIgnoreCase) ||
-                        x.GroupName.EndsWith(" " + t, StringComparison.OrdinalIgnoreCase));
-                    return idx >= 0 ? idx : int.MaxValue;
-                }).ToList();
-            }
-
-            ListRouterGroups.ItemsSource = _routerGroups;
+            var list = await RouterApiService.FetchProxyGroupsAsync(baseUrl, TxtRouterSecret.Text.Trim());
             _routerGroups.Clear();
             foreach (var item in list) _routerGroups.Add(item);
-
             LblRouterGroupStatus.Text = LocalizationService.Format("Status_RouterFetched", _routerGroups.Count);
         }
         catch (Exception ex)
@@ -388,31 +249,16 @@ public partial class MainWindow
 
     private async void CmbRouterGroupNode_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_isLoadingRouterGroups) return;
-        if (sender is not ComboBox cmb || cmb.DataContext is not RouterProxyGroupItem item) return;
+        if (_isLoadingRouterGroups || e.RemovedItems.Count == 0) return;
+        if (sender is not ComboBox { DataContext: RouterProxyGroupItem item }) return;
         if (!item.IsSelectable || string.IsNullOrEmpty(item.CurrentNode)) return;
-        if (e.RemovedItems.Count == 0) return;
 
         var baseUrl = TxtRouterApiUrl.Text.Trim().TrimEnd('/');
         if (string.IsNullOrEmpty(baseUrl)) return;
 
         try
         {
-            var handler = new SocketsHttpHandler { UseProxy = false, ConnectTimeout = TimeSpan.FromSeconds(3) };
-            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5) };
-
-            var secret = TxtRouterSecret.Text.Trim();
-            if (!string.IsNullOrEmpty(secret))
-            {
-                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", secret);
-            }
-
-            var url = $"{baseUrl}/proxies/{Uri.EscapeDataString(item.GroupName)}";
-            var payload = JsonSerializer.Serialize(new { name = item.CurrentNode });
-            using var content = new StringContent(payload, Encoding.UTF8, "application/json");
-            using var resp = await client.PutAsync(url, content);
-            resp.EnsureSuccessStatusCode();
-
+            await RouterApiService.SwitchGroupNodeAsync(baseUrl, TxtRouterSecret.Text.Trim(), item.GroupName, item.CurrentNode);
             LblRouterGroupStatus.Text = LocalizationService.Format("Status_RouterSwitchedFmt", item.GroupName, item.CurrentNode);
             AppendLog(LocalizationService.Format("Log_RouterGroupSwitchFmt", item.GroupName, item.CurrentNode));
         }

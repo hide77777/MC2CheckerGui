@@ -784,6 +784,8 @@
 
             <DataGrid Grid.Row="1" x:Name="GridResults" AutoGenerateColumns="False" IsReadOnly="True"
                       CanUserSortColumns="True" Margin="0" GridLinesVisibility="Horizontal"
+                      EnableRowVirtualization="True" EnableColumnVirtualization="True"
+                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                       PreviewMouseRightButtonDown="GridResults_PreviewMouseRightButtonDown"
                       Sorting="GridResults_Sorting">
                 <DataGrid.ContextMenu>

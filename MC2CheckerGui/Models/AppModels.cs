@@ -1,11 +1,14 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
 
 namespace MC2CheckerGui.Models;
 
+/// <summary>Telegram API 接続設定。</summary>
 public sealed record TelegramConfig(string ApiId, string ApiHash, string Phone);
 
+/// <summary>アプリケーション永続化設定。</summary>
 public sealed class AppSettings
 {
     public string? LastSubUrl { get; set; }
@@ -20,12 +23,11 @@ public sealed class AppSettings
     public double? WindowLeft { get; set; }
     public double? WindowTop { get; set; }
     public bool IsMaximized { get; set; }
-    public double LeftPaneWidth { get; set; } = 0;
-    public double RightPaneWidth { get; set; } = 0;
-
-    public double MiddlePaneHeight { get; set; } = 0;
-    public double BottomPaneHeight { get; set; } = 0;
-    public double LogPaneHeight { get; set; } = 0;
+    public double LeftPaneWidth { get; set; }
+    public double RightPaneWidth { get; set; }
+    public double MiddlePaneHeight { get; set; }
+    public double BottomPaneHeight { get; set; }
+    public double LogPaneHeight { get; set; }
     public string SelectedTestModeTag { get; set; } = "PING_204";
     public string CustomTargetUrl { get; set; } = "";
     public string NodeFilterText { get; set; } = "";
@@ -33,12 +35,12 @@ public sealed class AppSettings
     public string ResultFilterText { get; set; } = "";
     public string ResultExcludeText { get; set; } = "";
     public Dictionary<string, double> ResultColumnWidths { get; set; } = new();
-
     public string? TgApiId { get; set; }
     public string? TgApiHash { get; set; }
     public string? TgPhone { get; set; }
 }
 
+/// <summary>選択対象ノード項目。</summary>
 public sealed class NodeItem : INotifyPropertyChanged
 {
     private bool _isSelected;
@@ -69,6 +71,7 @@ public sealed class NodeItem : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 }
 
+/// <summary>ルーター側プロキシグループ情報。</summary>
 public sealed class RouterProxyGroupItem : INotifyPropertyChanged
 {
     private string _currentNode = "";
@@ -94,18 +97,16 @@ public sealed class RouterProxyGroupItem : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 }
 
+/// <summary>リアルタイム更新対応の測定結果モデル。</summary>
 public sealed class MeasureResult : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    private void OnPropertyChanged(string name)
-        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
-
-    private bool SetField<T>(ref T field, T value, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
+    private bool SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
     {
         if (EqualityComparer<T>.Default.Equals(field, value)) return false;
         field = value;
-        if (name != null) OnPropertyChanged(name);
+        if (name != null) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
         return true;
     }
 
