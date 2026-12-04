@@ -54,6 +54,9 @@ public partial class MainWindow : Window
     // Gemini Unlock Check
     private const string DefaultGeminiUrl = "https://gemini.google.com/";
 
+    // Google Speed Test
+    private const string DefaultGoogleSpeedUrl = "https://www.google.com/";
+
     // GitHub Speed Test
     private const string DefaultGitHubUrl = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe";
 
@@ -409,16 +412,19 @@ public partial class MainWindow : Window
                 TxtTargetUrl.IsReadOnly = false;
                 break;
             case "GEMINI":
-            case "GEMINI_SPEED":
                 TxtTargetUrl.Text = DefaultGeminiUrl;
                 TxtTargetUrl.IsReadOnly = true;
+                break;
+            case "GOOGLE_SPEED":
+                TxtTargetUrl.Text = DefaultGoogleSpeedUrl;
+                TxtTargetUrl.IsReadOnly = false;
                 break;
             case "TELEGRAM":
                 TxtTargetUrl.Text = DefaultTelegramUrl;
                 TxtTargetUrl.IsReadOnly = false;
                 break;
             case "CUSTOM_URL":
-                if (TxtTargetUrl.Text is DefaultPing204Url or DefaultYtVideoUrl or DefaultGitHubUrl or DefaultCloudflareUrl or DefaultYtRegionUrl or DefaultGeminiUrl or DefaultTelegramUrl)
+                if (TxtTargetUrl.Text is DefaultPing204Url or DefaultYtVideoUrl or DefaultGitHubUrl or DefaultCloudflareUrl or DefaultYtRegionUrl or DefaultGeminiUrl or DefaultGoogleSpeedUrl or DefaultTelegramUrl)
                 {
                     TxtTargetUrl.Text = "";
                 }
@@ -1126,7 +1132,7 @@ public partial class MainWindow : Window
                             break;
                         }
 
-                    case "GEMINI_SPEED":
+                    case "GOOGLE_SPEED":
                         {
                             LblStatus.Content = $"Gemini 判定・速度計測中 ({i + 1}/{targetNodes.Count}): {node}";
                             AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> {modeItem.Content} 計測中... ");

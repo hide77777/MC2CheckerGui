@@ -450,10 +450,10 @@
                               Height="28" VerticalAlignment="Center" VerticalContentAlignment="Center" Margin="0,0,8,0"
                               SelectionChanged="CmbTestMode_SelectionChanged">
                         <ComboBoxItem Content="{DynamicResource Mode_Ping204}" Tag="PING_204"/>
+                        <ComboBoxItem Content="{DynamicResource Mode_GoogleSpeed}" Tag="GOOGLE_SPEED"/>
                         <ComboBoxItem Content="{DynamicResource Mode_YtRegion}" Tag="YT_REGION"/>
                         <ComboBoxItem Content="{DynamicResource Mode_YtBoth}" Tag="YT_BOTH"/>
                         <ComboBoxItem Content="{DynamicResource Mode_Gemini}" Tag="GEMINI"/>
-                        <ComboBoxItem Content="{DynamicResource Mode_GeminiSpeed}" Tag="GEMINI_SPEED"/>
                         <ComboBoxItem Content="{DynamicResource Mode_GitHub}" Tag="GITHUB"/>
                         <ComboBoxItem Content="{DynamicResource Mode_Telegram}" Tag="TELEGRAM"/>
                         <ComboBoxItem Content="{DynamicResource Mode_Cloudflare}" Tag="CLOUDFLARE"/>

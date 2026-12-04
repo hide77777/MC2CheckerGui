@@ -42,7 +42,7 @@
     <sys:String x:Key="Mode_YtRegion">YouTube Region Check</sys:String>
     <sys:String x:Key="Mode_YtBoth">YouTube Speed + Region Check</sys:String>
     <sys:String x:Key="Mode_Gemini">Gemini Unlock Check</sys:String>
-    <sys:String x:Key="Mode_GeminiSpeed">Gemini Unlock + Speed</sys:String>
+    <sys:String x:Key="Mode_GoogleSpeed">Google Speed Test</sys:String>
     <sys:String x:Key="Mode_GitHub">GitHub Speed Test</sys:String>
     <sys:String x:Key="Mode_Telegram">Telegram Speed Test</sys:String>
     <sys:String x:Key="Mode_Cloudflare">Cloudflare Speed Test</sys:String>

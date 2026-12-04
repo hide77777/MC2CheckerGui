@@ -112,6 +112,69 @@ public static class MeasurementService
         return ("DEAD", null, null, 0, "IPv4 / IPv6 ともに応答なし", "-", "-");
     }
 
+    /// <summary>
+    /// Google全般（Google検索、Gmail、Gemini、Google CDN）への総合アクセス速度と応答性を計測
+    /// </summary>
+    private static async Task<(long AvgLatencyMs, double SpeedMbps, string Detail)> MeasureGoogleSpeedAsync(
+        HttpClient client,
+        string primaryUrl,
+        CancellationToken ct)
+    {
+        // 計測対象とするGoogle主要サービス群（1つ目はUIのテキストボックスURLを使用）
+        var targets = new[]
+        {
+        string.IsNullOrWhiteSpace(primaryUrl) ? "https://www.google.com/" : primaryUrl.Trim(),
+        "https://mail.google.com/",
+        "https://gemini.google.com/app",
+        "https://www.gstatic.com/generate_204"
+    };
+
+        var latencies = new List<long>();
+        long totalBytes = 0;
+        long totalTransferMs = 0;
+
+        foreach (var url in targets.Distinct())
+        {
+            try
+            {
+                var sw = Stopwatch.StartNew();
+                using var req = new HttpRequestMessage(HttpMethod.Get, url);
+                using var res = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+
+                // 最初の応答（TTFB）を記録
+                long ttfb = sw.ElapsedMilliseconds;
+                latencies.Add(ttfb);
+
+                // レスポンスボディがある場合は転送速度も加算
+                byte[] data = await res.Content.ReadAsByteArrayAsync(ct);
+                sw.Stop();
+
+                if (data.Length > 0)
+                {
+                    totalBytes += data.Length;
+                    totalTransferMs += Math.Max(sw.ElapsedMilliseconds, 1);
+                }
+            }
+            catch
+            {
+                // 個別サービスのタイムアウト・到達不可はスキップして他の計測を継続
+            }
+        }
+
+        if (latencies.Count == 0)
+        {
+            return (-1, 0, "Timeout / Unreachable");
+        }
+
+        long avgLatency = (long)latencies.Average();
+        double speedMbps = totalTransferMs > 0
+            ? Math.Round((totalBytes * 8.0 / 1_000_000.0) / (totalTransferMs / 1000.0), 2)
+            : 0;
+
+        string detail = $"{latencies.Count}/{targets.Length} OK (Avg {avgLatency}ms)";
+        return (avgLatency, speedMbps, detail);
+    }
+
     // === 1. YouTube 送中判定 ===
     public static async Task<(string Status, string GlCode, string Detail, double TotalMb)>
         CheckYouTubeRegionAsync(HttpClient checkClient, string ytRegionUrl, CancellationToken ct)

@@ -42,7 +42,7 @@
     <sys:String x:Key="Mode_YtRegion">YouTube 送中检测</sys:String>
     <sys:String x:Key="Mode_YtBoth">YouTube 测速 + 送中检测</sys:String>
     <sys:String x:Key="Mode_Gemini">Gemini 解锁检测</sys:String>
-    <sys:String x:Key="Mode_GeminiSpeed">Gemini 解锁 + 测速</sys:String>
+    <sys:String x:Key="Mode_GoogleSpeed">Google 速度测试</sys:String>
     <sys:String x:Key="Mode_GitHub">GitHub 测速</sys:String>
     <sys:String x:Key="Mode_Telegram">Telegram 测速</sys:String>
     <sys:String x:Key="Mode_Cloudflare">Cloudflare 测速</sys:String>
