@@ -33,6 +33,9 @@
 	<sys:String x:Key="Tool_NotFetched">Not fetched</sys:String>
 	<sys:String x:Key="Label_UpdateInterval">Refresh:</sys:String>
 	
+	<!-- CheckBox -->
+	<sys:String x:Key="Chk_ShowSelectedOnly">Selected only</sys:String>
+	
 	<!-- RadioBox -->
 	<sys:String x:Key="Radio_MeasureIpv4">IPv4</sys:String>
     <sys:String x:Key="Radio_MeasureIpv6">IPv6</sys:String>

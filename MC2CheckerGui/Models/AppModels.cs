@@ -43,6 +43,9 @@ public sealed class AppSettings
     public int UiUpdateIntervalMs { get; set; } = 500;
     /// <summary>測定 IP モード: "IPV4", "IPV6", "DUAL"</summary>
     public string MeasureIpMode { get; set; } = "IPV4";
+    public bool ShowSelectedNodesOnly { get; set; }
+    public bool ShowIpv4BadgeOnly { get; set; }
+    public bool ShowIpv6BadgeOnly { get; set; }
     public string? TgApiId { get; set; }
     public string? TgApiHash { get; set; }
     public string? TgPhone { get; set; }
@@ -176,6 +179,34 @@ public sealed class SubscriptionProfile : INotifyPropertyChanged
 public sealed class NodeItem : INotifyPropertyChanged
 {
     private bool _isSelected;
+    private bool _hasIpv4;
+    private bool _hasIpv6;
+
+    public bool HasIpv4
+    {
+        get => _hasIpv4;
+        set
+        {
+            if (_hasIpv4 != value)
+            {
+                _hasIpv4 = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasIpv4)));
+            }
+        }
+    }
+
+    public bool HasIpv6
+    {
+        get => _hasIpv6;
+        set
+        {
+            if (_hasIpv6 != value)
+            {
+                _hasIpv6 = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(HasIpv6)));
+            }
+        }
+    }
 
     public NodeItem(int index, string name, bool isSelected)
     {

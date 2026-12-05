@@ -118,7 +118,19 @@ public partial class MainWindow : Window
         {
             comparer.RebuildCache();
         }
-        UpdateResultFilterCount();
+
+        bool hasFilter = !string.IsNullOrWhiteSpace(TxtResultFilter?.Text) ||
+                         !string.IsNullOrWhiteSpace(TxtResultExclude?.Text);
+        if (hasFilter)
+        {
+            _lastResultFilterKey = "";
+            _resultFilterDebounceTimer?.Stop();
+            _resultFilterDebounceTimer?.Start();
+        }
+        else
+        {
+            UpdateResultFilterCount();
+        }
     }
 
     private void EnableDarkTitleBar()
@@ -356,6 +368,13 @@ public partial class MainWindow : Window
                 RbMeasureIpv6.IsChecked = ipMode == "IPV6";
                 RbMeasureDual.IsChecked = ipMode == "DUAL";
             }
+            if (ChkShowSelectedOnly != null)
+                ChkShowSelectedOnly.IsChecked = data.ShowSelectedNodesOnly;
+            if (ChkShowIpv4Only != null)
+                ChkShowIpv4Only.IsChecked = data.ShowIpv4BadgeOnly;
+            if (ChkShowIpv6Only != null)
+                ChkShowIpv6Only.IsChecked = data.ShowIpv6BadgeOnly;
+
             UpdateResultIpColumnsVisibility();
         }
         finally
@@ -392,7 +411,10 @@ public partial class MainWindow : Window
             ResultFilterText = TxtResultFilter.Text,
             ResultExcludeText = TxtResultExclude.Text,
             UiUpdateIntervalMs = SettingsService.UiUpdateIntervalMs,
-            MeasureIpMode = SettingsService.MeasureIpMode
+            MeasureIpMode = SettingsService.MeasureIpMode,
+            ShowSelectedNodesOnly = ChkShowSelectedOnly?.IsChecked == true,
+            ShowIpv4BadgeOnly = ChkShowIpv4Only?.IsChecked == true,
+            ShowIpv6BadgeOnly = ChkShowIpv6Only?.IsChecked == true
         };
 
         if (ColNodeSelect.ActualWidth > 0 && ColRouterGroups.ActualWidth > 0)
@@ -526,8 +548,9 @@ public partial class MainWindow : Window
     private void UpdateSelectedCount()
     {
         int visible = 0, selected = 0;
-        foreach (var n in GetVisibleNodes())
+        foreach (var n in _nodes)
         {
+            if (!MatchesNodeTextFilter(n)) continue;
             visible++;
             if (n.IsSelected) selected++;
         }
@@ -543,42 +566,116 @@ public partial class MainWindow : Window
             SyncActiveProfileSelectedNodes();
             if (sender is NodeItem node)
                 SyncNodeSelectionToResultTabs(node.Name, node.IsSelected);
+
+            if (ChkShowSelectedOnly?.IsChecked == true)
+                _ = Dispatcher.InvokeAsync(() => _nodesView?.Refresh(), DispatcherPriority.Background);
         }
     }
 
-    /// <summary>結果テーブルの行チェックボックス変更時：ノード一覧の同名ノードと同名サブ行へ反映する。</summary>
+    /// <summary>結果テーブルの行チェックボックス変更時：複数行選択中なら選択行すべてを一括操作し、ノード一覧・全タブへ同期する。</summary>
     private void ResultRowCheckBox_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is CheckBox { DataContext: MeasureResult row })
+        if (sender is not CheckBox { DataContext: MeasureResult row }) return;
+
+        bool isChecked = row.IsSelected;
+        var targetNodes = new HashSet<string>(StringComparer.Ordinal) { row.Node };
+
+        if (GridResults.SelectedItems.Count > 1 && GridResults.SelectedItems.Contains(row))
         {
-            bool isChecked = row.IsSelected;
+            foreach (var item in GridResults.SelectedItems)
+            {
+                if (item is MeasureResult selectedRow)
+                    targetNodes.Add(selectedRow.Node);
+            }
+        }
+
+        _suppressSelectionUpdate = true;
+        try
+        {
             foreach (var r in ActiveResults)
             {
-                if (string.Equals(r.Node, row.Node, StringComparison.Ordinal))
+                if (targetNodes.Contains(r.Node))
                     r.IsSelected = isChecked;
             }
-            SyncResultSelectionToNodeList(row.Node, isChecked);
-            UpdateResultHeaderCheckBoxState();
+
+            foreach (var node in _nodes)
+            {
+                if (targetNodes.Contains(node.Name))
+                    node.IsSelected = isChecked;
+            }
+
+            foreach (var tab in _resultTabs)
+            {
+                if (ReferenceEquals(tab, _activeResultTab)) continue;
+                foreach (var otherRow in tab.Results)
+                {
+                    if (targetNodes.Contains(otherRow.Node))
+                        otherRow.IsSelected = isChecked;
+                }
+            }
         }
+        finally
+        {
+            _suppressSelectionUpdate = false;
+        }
+
+        if (ChkShowSelectedOnly?.IsChecked == true)
+            _nodesView?.Refresh();
+
+        UpdateSelectedCount();
+        SyncActiveProfileSelectedNodes();
+        UpdateResultHeaderCheckBoxState();
     }
 
-    /// <summary>結果テーブルヘッダーの全選択/全解除チェックボックス。</summary>
+    private IEnumerable<MeasureResult> GetVisibleResultRows()
+        => _resultsView?.Cast<MeasureResult>() ?? ActiveResults;
+
+    /// <summary>結果テーブルヘッダーの全選択/全解除チェックボックス（表示中の行のみ対象）。</summary>
     private void ChkSelectAllResults_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not CheckBox headerChk) return;
         bool targetState = headerChk.IsChecked == true;
 
+        var visibleNodeNames = new HashSet<string>(
+            GetVisibleResultRows().Select(r => r.Node),
+            StringComparer.Ordinal);
+
         _suppressSelectionUpdate = true;
-        foreach (var row in ActiveResults)
+        try
         {
-            row.IsSelected = targetState;
-            var node = _nodes.FirstOrDefault(n => string.Equals(n.Name, row.Node, StringComparison.Ordinal));
-            if (node != null) node.IsSelected = targetState;
+            foreach (var row in ActiveResults)
+            {
+                if (visibleNodeNames.Contains(row.Node))
+                    row.IsSelected = targetState;
+            }
+
+            foreach (var node in _nodes)
+            {
+                if (visibleNodeNames.Contains(node.Name))
+                    node.IsSelected = targetState;
+            }
+
+            foreach (var tab in _resultTabs)
+            {
+                if (ReferenceEquals(tab, _activeResultTab)) continue;
+                foreach (var otherRow in tab.Results)
+                {
+                    if (visibleNodeNames.Contains(otherRow.Node))
+                        otherRow.IsSelected = targetState;
+                }
+            }
         }
-        _suppressSelectionUpdate = false;
+        finally
+        {
+            _suppressSelectionUpdate = false;
+        }
+
+        if (ChkShowSelectedOnly?.IsChecked == true)
+            _nodesView?.Refresh();
 
         UpdateSelectedCount();
         SyncActiveProfileSelectedNodes();
+        UpdateResultHeaderCheckBoxState();
     }
 
     /// <summary>結果行のチェック状態をノード一覧（_nodes）へ反映する。</summary>
@@ -590,6 +687,8 @@ public partial class MainWindow : Window
             _suppressSelectionUpdate = true;
             node.IsSelected = isSelected;
             _suppressSelectionUpdate = false;
+            if (ChkShowSelectedOnly?.IsChecked == true)
+                _nodesView?.Refresh();
             UpdateSelectedCount();
             SyncActiveProfileSelectedNodes();
         }
@@ -628,10 +727,10 @@ public partial class MainWindow : Window
     private void UpdateResultHeaderCheckBoxState()
     {
         if (ChkSelectAllResults == null) return;
-        var primaryRows = ActiveResults.Where(r => r.IsPrimaryRow).ToList();
+        var primaryRows = GetVisibleResultRows().Where(r => r.IsPrimaryRow).ToList();
         if (primaryRows.Count == 0)
         {
-            ChkSelectAllResults.IsChecked = true;
+            ChkSelectAllResults.IsChecked = false;
             return;
         }
         int checkedCount = primaryRows.Count(r => r.IsSelected);

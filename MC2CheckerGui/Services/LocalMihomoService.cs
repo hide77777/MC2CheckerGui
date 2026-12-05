@@ -294,12 +294,8 @@ public sealed partial class LocalMihomoService : IDisposable
     {
         string ipMode = SettingsService.MeasureIpMode;
         bool enableIpv6 = ipMode is "IPV6" or "DUAL";
-        string ipVersionOverride = ipMode switch
-        {
-            "IPV6" => "ipv6",
-            "DUAL" => "ipv6-prefer",
-            _ => "ipv4"
-        };
+        // エントリサーバー自体はIPv4のみの場合が多いため、ノード接続はdual(IPV4時はipv4)にし、出口側のIPv6は上の ipv6 / dns.ipv6 で制御する
+        string ipVersionOverride = enableIpv6 ? "dual" : "ipv4";
 
         var sb = new StringBuilder(1024);
         sb.AppendLine($"mixed-port: {LocalProxyPort}");

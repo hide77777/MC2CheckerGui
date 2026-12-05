@@ -867,7 +867,16 @@
                         <Button Content="OTHER" Tag="OTHER" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,10,4"/>
                         <Button Content="×2" Tag="X2" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,10,4"/>
                         <Button Content="IPv6" Tag="IPV6" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,10,4"/>
-                        <TextBlock x:Name="LblSelectedCount" Text="{DynamicResource Label_SelectedCountInit}" VerticalAlignment="Center" FontWeight="Bold" Margin="0,0,0,4"/>
+                        <TextBlock x:Name="LblSelectedCount" Text="{DynamicResource Label_SelectedCountInit}" VerticalAlignment="Center" FontWeight="Bold" Margin="0,0,10,4"/>
+                        <CheckBox x:Name="ChkShowSelectedOnly" Content="{DynamicResource Chk_ShowSelectedOnly}"
+                                  VerticalAlignment="Center" Margin="0,0,10,4" Cursor="Hand"
+                                  Checked="ChkShowSelectedOnly_Changed" Unchecked="ChkShowSelectedOnly_Changed"/>
+                        <CheckBox x:Name="ChkShowIpv4Only" Content="IPv4"
+                                  VerticalAlignment="Center" Margin="0,0,10,4" Cursor="Hand"
+                                  Checked="ChkShowIpv4Only_Changed" Unchecked="ChkShowIpv4Only_Changed"/>
+                        <CheckBox x:Name="ChkShowIpv6Only" Content="IPv6"
+                                  VerticalAlignment="Center" Margin="0,0,0,4" Cursor="Hand"
+                                  Checked="ChkShowIpv6Only_Changed" Unchecked="ChkShowIpv6Only_Changed"/>
                     </WrapPanel>
 
                     <ListBox Grid.Row="2" x:Name="ListNodes"
@@ -910,10 +919,47 @@
                                             </Style.Triggers>
                                         </Style>
                                     </Border.Style>
-                                    <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                              HorizontalAlignment="Stretch" VerticalContentAlignment="Center"
-                                              Padding="5,0,0,0" Cursor="Hand">
-                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                    <CheckBox IsChecked="{Binding IsSelected}"
+                                      HorizontalAlignment="Stretch"
+                                      HorizontalContentAlignment="Stretch"
+                                      VerticalContentAlignment="Center"
+                                      Cursor="Hand">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+
+                                            <TextBlock Grid.Column="0"
+                                               Text="{Binding Name}"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center"
+                                               Margin="2,0,6,0"/>
+
+                                            <Border Grid.Column="1"
+                                                CornerRadius="3"
+                                                Padding="4,1"
+                                                Margin="2,0,0,0"
+                                                VerticalAlignment="Center"
+                                                Background="#1E3A5F"
+                                                BorderBrush="#4FC3F7"
+                                                BorderThickness="1">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasIpv6}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Text="IPv6"
+                                                   FontSize="10"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#81D4FA"/>
+                                            </Border>
+                                        </Grid>
                                     </CheckBox>
                                 </Border>
                             </DataTemplate>
@@ -1066,6 +1112,8 @@
                 <TextBox x:Name="TxtResultFilter" Grid.Column="1" Padding="5,2" Margin="0,0,4,0"
                          VerticalContentAlignment="Center"
                          TextChanged="TxtResultFilter_TextChanged"
+                         KeyDown="TxtResultFilter_KeyDown"
+                         LostKeyboardFocus="TxtResultFilter_LostKeyboardFocus"
                          ToolTip="{DynamicResource Tip_ResultFilter}"/>
                 <Button x:Name="BtnClearResultFilter" Grid.Column="2" Content="×" Click="BtnClearResultFilter_Click" Padding="7,2"
                         ToolTip="{DynamicResource Tip_ClearFilter}"/>
@@ -1074,6 +1122,8 @@
                 <TextBox x:Name="TxtResultExclude" Grid.Column="5" Padding="5,2" Margin="0,0,4,0"
                          VerticalContentAlignment="Center"
                          TextChanged="TxtResultFilter_TextChanged"
+                         KeyDown="TxtResultFilter_KeyDown"
+                         LostKeyboardFocus="TxtResultFilter_LostKeyboardFocus"
                          ToolTip="{DynamicResource Tip_ResultExclude}"/>
                 <Button x:Name="BtnClearResultExclude" Grid.Column="6" Content="×" Click="BtnClearResultExclude_Click" Padding="7,2"
                             ToolTip="{DynamicResource Tip_ClearExclude}"/>
@@ -1235,8 +1285,10 @@
 
             <DataGrid Grid.Row="2" x:Name="GridResults" AutoGenerateColumns="False" IsReadOnly="True"
                       CanUserSortColumns="True" Margin="0" GridLinesVisibility="Horizontal"
-                      EnableRowVirtualization="True" EnableColumnVirtualization="True"
+                      RowHeight="26"
+                      EnableRowVirtualization="True" EnableColumnVirtualization="False"
                       VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                      VirtualizingPanel.CacheLengthUnit="Item" VirtualizingPanel.CacheLength="5,5"
                       PreviewMouseRightButtonDown="GridResults_PreviewMouseRightButtonDown"
                       Sorting="GridResults_Sorting">
                 <DataGrid.ContextMenu>

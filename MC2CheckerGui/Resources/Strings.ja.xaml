@@ -33,6 +33,9 @@
 	<sys:String x:Key="Tool_NotFetched">未取得</sys:String>
 	<sys:String x:Key="Label_UpdateInterval">更新頻度:</sys:String>
 	
+	<!-- CheckBox -->
+	<sys:String x:Key="Chk_ShowSelectedOnly">選択中のみ表示</sys:String>
+	
 	<!-- RadioBox -->
 	<sys:String x:Key="Radio_MeasureIpv4">IPv4で測定</sys:String>
     <sys:String x:Key="Radio_MeasureIpv6">IPv6で測定</sys:String>

@@ -65,6 +65,7 @@ public partial class MainWindow
             _resultTabs.Add(initial);
             SwitchActiveResultTab(initial);
         }
+        SyncNodeIpv6BadgesFromResults();
     }
 
     private static ResultTabItem CreateDefaultEmptyTab() => new()
@@ -141,6 +142,8 @@ public partial class MainWindow
         if (_activeResultTab != null)
             _activeResultTab.Results.CollectionChanged -= Results_CollectionChanged;
 
+        ResetResultFilterCache();
+
         _activeResultTab = tab;
         _activeResultTab.Results.CollectionChanged += Results_CollectionChanged;
 
@@ -160,7 +163,17 @@ public partial class MainWindow
 
         ReapplyCurrentSort();
         LblSummary.Content = tab.Summary;
-        UpdateResultFilterCount();
+
+        if (ActiveResults.Count > 0 &&
+            (!string.IsNullOrWhiteSpace(TxtResultFilter?.Text) || !string.IsNullOrWhiteSpace(TxtResultExclude?.Text)))
+        {
+            FlushResultFilterAndSyncSelection();
+        }
+        else
+        {
+            UpdateResultHeaderCheckBoxState();
+            UpdateResultFilterCount();
+        }
     }
 
     /// <summary>全タブの現在状態をセッション JSON へ自動保存する。</summary>
@@ -456,7 +469,7 @@ public partial class MainWindow
             LblStatus.Content = LocalizationService.Format("Status_ResultLoadedFmt", Path.GetFileName(filePath), loaded.Results.Count);
             AppendLog(LocalizationService.Format("Log_ResultLoadedFmt", filePath, loaded.Results.Count));
         }
-
+        SyncNodeIpv6BadgesFromResults();
         SaveTabsSession();
     }
 }

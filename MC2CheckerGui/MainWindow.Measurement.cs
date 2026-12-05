@@ -284,6 +284,14 @@ public partial class MainWindow
         _suppressSelectionUpdate = false;
         SyncActiveProfileSelectedNodes();
         _nodesView?.Refresh();
+        SyncAllResultsFromNodeList();
+        SyncNodeIpv6BadgesFromResults();
+
+        if (ActiveResults.Count > 0 &&
+            (!string.IsNullOrWhiteSpace(TxtResultFilter?.Text) || !string.IsNullOrWhiteSpace(TxtResultExclude?.Text)))
+        {
+            FlushResultFilterAndSyncSelection();
+        }
 
         var sourceLabel = LocalizationService.Get(loadedFromCache ? "Source_LocalYaml" : (isUpdate ? "Source_Updated" : "Source_Downloaded"));
         LblStatus.Content = LocalizationService.Format("Status_LoadedFmt", sourceLabel, _nodes.Count);
@@ -424,6 +432,7 @@ public partial class MainWindow
                             int done = Interlocked.Increment(ref completed);
                             LblStatus.Content = LocalizationService.Format("Status_ParallelPing", done, targetNodes.Count);
                             runTab.Results.Add(new MeasureResult(item.Index, item.Name, ping.Status, "-", ping.Ipv4, ping.Ipv4Ms, ping.Ipv6, ping.Ipv6Ms, null, null, ping.TotalMb > 0 ? ping.TotalMb : null, ping.Detail));
+                            UpdateNodeIpBadges(item.Name, ping.Ipv4, ping.Ipv6);
                             var ipTag = ping.Status == "DEAD" ? "" : FormatIpLogTag(ping.Ipv4, ping.Ipv6);
                             AppendLog($"[{done}/{targetNodes.Count}] {item.Name} -> [{ping.Status}]{ipTag} {ping.Detail}");
                             UpdateTabSummary(runTab, LocalizationService.Format("Summary_PingFmt", okCount, deadCount));
@@ -450,6 +459,7 @@ public partial class MainWindow
                             int done = Interlocked.Increment(ref completed);
                             LblStatus.Content = LocalizationService.Format("Status_ParallelCheck", done, targetNodes.Count);
                             runTab.Results.Add(new MeasureResult(item.Index, item.Name, probe.Status, probe.Item2, dual.Ipv4, dual.Ipv4Ms, dual.Ipv6, dual.Ipv6Ms, null, null, totalMb > 0 ? totalMb : null, probe.Detail));
+                            UpdateNodeIpBadges(item.Name, dual.Ipv4, dual.Ipv6);
                             var ipTag = probe.Status == "DEAD" ? "" : $" [v4:{dual.Ipv4} / v6:{dual.Ipv6}]";
                             AppendLog($"[{done}/{targetNodes.Count}] {item.Name} -> [{probe.Status}]{ipTag} {probe.Detail}");
                             UpdateTabSummary(runTab, LocalizationService.Format(mode == "YT_REGION" ? "Summary_RegionFmt" : "Summary_GeminiFmt", okCount, ngOrCnCount, deadCount));
@@ -669,6 +679,7 @@ public partial class MainWindow
                                 row.Ipv4LatencyMs = spd.IpVersion == "IPv4" ? Math.Round(spd.LatencySec * 1000, 0) : null;
                                 row.Ipv6 = spd.IpVersion == "IPv6" ? spd.IpAddress : "-";
                                 row.Ipv6LatencyMs = spd.IpVersion == "IPv6" ? Math.Round(spd.LatencySec * 1000, 0) : null;
+                                UpdateNodeIpBadges(node, row.Ipv4, row.Ipv6);
                                 row.AvgSpeed = spd.AvgMbs;
                                 row.PeakSpeed = spd.PeakMbs;
                                 row.TotalMb = spd.TotalMb;
@@ -782,6 +793,7 @@ public partial class MainWindow
                                 row.RegionCode = $"DC{tg.DcId}";
                                 row.Ipv4 = ipInfo.IpVersion == "IPv4" ? ipInfo.IpAddress : "-";
                                 row.Ipv6 = ipInfo.IpVersion == "IPv6" ? ipInfo.IpAddress : "-";
+                                UpdateNodeIpBadges(node, row.Ipv4, row.Ipv6);
                                 row.AvgSpeed = tg.AvgMbs;
                                 row.PeakSpeed = tg.PeakMbs;
                                 row.TotalMb = tg.TotalMb;
@@ -902,6 +914,7 @@ public partial class MainWindow
             row.Ipv4LatencyMs = d.Ipv4Ms;
             row.Ipv6 = d.Ipv6;
             row.Ipv6LatencyMs = d.Ipv6Ms;
+            UpdateNodeIpBadges(row.Node, d.Ipv4, d.Ipv6);
         });
         return d;
     }

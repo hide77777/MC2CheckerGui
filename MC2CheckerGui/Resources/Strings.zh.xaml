@@ -33,6 +33,9 @@
 	<sys:String x:Key="Tool_NotFetched">未获取</sys:String>
 	<sys:String x:Key="Label_UpdateInterval">刷新频率:</sys:String>
 	
+	<!-- CheckBox -->
+	<sys:String x:Key="Chk_ShowSelectedOnly">仅显示已选</sys:String>
+	
 	<!-- RadioBox -->
 	<sys:String x:Key="Radio_MeasureIpv4">IPv4测速</sys:String>
     <sys:String x:Key="Radio_MeasureIpv6">IPv6测速</sys:String>
