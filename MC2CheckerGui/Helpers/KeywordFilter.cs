@@ -88,7 +88,7 @@ public static class KeywordFilter
         if (r.RegionCode.Contains(kw, StringComparison.OrdinalIgnoreCase)) return true;
         if (r.Ipv4.Contains(kw, StringComparison.OrdinalIgnoreCase)) return true;
         if (r.Ipv6.Contains(kw, StringComparison.OrdinalIgnoreCase)) return true;
-        if (r.Detail.Contains(kw, StringComparison.OrdinalIgnoreCase)) return true;
+        // r.Detail は "IPv4 / IPv6 ともに応答なし" 等の定型文に誤爆するため除外
         if (r.AvgSpeed.HasValue && $"{r.AvgSpeed.Value:F2}".Contains(kw, StringComparison.OrdinalIgnoreCase)) return true;
         if (r.PeakSpeed.HasValue && $"{r.PeakSpeed.Value:F2}".Contains(kw, StringComparison.OrdinalIgnoreCase)) return true;
         if (r.TotalMb.HasValue && $"{r.TotalMb.Value:F1}".Contains(kw, StringComparison.OrdinalIgnoreCase)) return true;

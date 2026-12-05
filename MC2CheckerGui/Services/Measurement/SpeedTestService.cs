@@ -16,16 +16,16 @@ public static class SpeedTestService
 {
     private static readonly string[] TwitterImgUrls =
     [
-        "[https://pbs.twimg.com/media/HW8EzXvbsAI8r_o?format=png&name=4096x4096](https://pbs.twimg.com/media/HW8EzXvbsAI8r_o?format=png&name=4096x4096)",
-        "[https://pbs.twimg.com/media/HW8EzXrbsAcohRR?format=png&name=4096x4096](https://pbs.twimg.com/media/HW8EzXrbsAcohRR?format=png&name=4096x4096)",
-        "[https://pbs.twimg.com/media/HYfzftub0AAtzUC?format=png&name=4096x4096](https://pbs.twimg.com/media/HYfzftub0AAtzUC?format=png&name=4096x4096)"
+        "https://pbs.twimg.com/media/HW8EzXvbsAI8r_o?format=png&name=4096x4096",
+        "https://pbs.twimg.com/media/HW8EzXrbsAcohRR?format=png&name=4096x4096",
+        "https://pbs.twimg.com/media/HYfzftub0AAtzUC?format=png&name=4096x4096"
     ];
 
     private static readonly string[] TwitterVidUrls =
     [
-        "[https://video.twimg.com/amplify_video/2110704990339678208/vid/avc1/45000/48000/3840x2160/MosYI3ZbZzfdOyTd.m4s](https://video.twimg.com/amplify_video/2110704990339678208/vid/avc1/45000/48000/3840x2160/MosYI3ZbZzfdOyTd.m4s)",
-        "[https://video.twimg.com/amplify_video/2110704990339678208/vid/avc1/48000/51000/3840x2160/ovdSqTKEC_68V5TT.m4s](https://video.twimg.com/amplify_video/2110704990339678208/vid/avc1/48000/51000/3840x2160/ovdSqTKEC_68V5TT.m4s)",
-        "[https://video.twimg.com/amplify_video/2110704990339678208/vid/avc1/24000/27000/3840x2160/OpsmOIAcdAVOsgZq.m4s](https://video.twimg.com/amplify_video/2110704990339678208/vid/avc1/24000/27000/3840x2160/OpsmOIAcdAVOsgZq.m4s)"
+        "https://video.twimg.com/amplify_video/2110704990339678208/vid/avc1/45000/48000/3840x2160/MosYI3ZbZzfdOyTd.m4s",
+        "https://video.twimg.com/amplify_video/2110704990339678208/vid/avc1/48000/51000/3840x2160/ovdSqTKEC_68V5TT.m4s",
+        "https://video.twimg.com/amplify_video/2110704990339678208/vid/avc1/24000/27000/3840x2160/OpsmOIAcdAVOsgZq.m4s"
     ];
 
     /// <summary>Google CDN への 3 並列省データ速度計測を行う。</summary>
@@ -33,9 +33,9 @@ public static class SpeedTestService
         MeasureGoogleSpeedAsync(HttpClient client, string primaryUrl, CancellationToken ct, SpeedProgressCallback? onProgress = null)
     {
         bool isDefault = string.IsNullOrWhiteSpace(primaryUrl)
-            || primaryUrl.Trim().TrimEnd('/').Equals("[https://www.google.com](https://www.google.com)", StringComparison.OrdinalIgnoreCase);
+            || primaryUrl.Trim().TrimEnd('/').Equals("https://www.google.com", StringComparison.OrdinalIgnoreCase);
 
-        string url = isDefault ? "[https://dl.google.com/chrome/install/ChromeStandaloneSetup64.exe](https://dl.google.com/chrome/install/ChromeStandaloneSetup64.exe)" : primaryUrl.Trim();
+        string url = isDefault ? "https://dl.google.com/chrome/install/ChromeStandaloneSetup64.exe" : primaryUrl.Trim();
         var res = await MeasurementPatterns.MeasureHttpBurstAsync(
             client, [url, url, url],
             targetMaxBytes: 10L * 1024 * 1024,
@@ -205,7 +205,7 @@ public static class SpeedTestService
         psi.ArgumentList.Add("-N");
         psi.ArgumentList.Add("4");
         psi.ArgumentList.Add("--proxy");
-        psi.ArgumentList.Add($"[http://127.0.0.1](http://127.0.0.1):{localProxyPort}");
+        psi.ArgumentList.Add($"http://127.0.0.1:{localProxyPort}");
         psi.ArgumentList.Add("--socket-timeout");
         psi.ArgumentList.Add("8");
         psi.ArgumentList.Add("-o");
@@ -351,7 +351,7 @@ public static class SpeedTestService
         byte[]? rented = null;
         try
         {
-            using var req = new HttpRequestMessage(HttpMethod.Get, "[https://x.com/robots.txt](https://x.com/robots.txt)");
+            using var req = new HttpRequestMessage(HttpMethod.Get, "https://x.com/robots.txt");
             using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
             int code = (int)resp.StatusCode;
             double ttfbMs = Math.Round(Stopwatch.GetElapsedTime(totalStartTs).TotalMilliseconds, 0);

@@ -1,4 +1,7 @@
-﻿using Microsoft.Win32;
+﻿using MC2CheckerGui.Helpers;
+using MC2CheckerGui.Models;
+using MC2CheckerGui.Services;
+using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
@@ -8,38 +11,36 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Interop;
-using MC2CheckerGui.Helpers;
-using MC2CheckerGui.Models;
-using MC2CheckerGui.Services;
 
 namespace MC2CheckerGui;
 
 /// <summary>メインウィンドウの初期化・設定適用・UI 状態・ログ管理。</summary>
 public partial class MainWindow : Window
 {
-    private const int MaxSubUrlHistory = 20;
     private const long GitHubMaxBytes = 5 * 1024 * 1024;
     private const long CloudflareMaxBytes = 3 * 1024 * 1024;
 
-    private const string DefaultPing204Url = "[http://www.gstatic.com/generate_204](http://www.gstatic.com/generate_204)";
-    private const string DefaultYtRegionUrl = "[https://music.youtube.com/](https://music.youtube.com/)";
-    private const string DefaultYtVideoUrl = "[https://www.youtube.com/watch?v=gd6l71tK6PY](https://www.youtube.com/watch?v=gd6l71tK6PY)";
-    private const string DefaultGeminiUrl = "[https://gemini.google.com/](https://gemini.google.com/)";
-    private const string DefaultGoogleSpeedUrl = "[https://www.google.com/](https://www.google.com/)";
-    private const string DefaultGitHubUrl = "[https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe](https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe)";
-    private const string DefaultTwitterUrl = "[https://x.com/](https://x.com/)";
-    private const string DefaultTelegramUrl = "[https://t.me/Telegram/270](https://t.me/Telegram/270)";
-    private const string DefaultCloudflareUrl = "[https://speed.cloudflare.com/__down?bytes=5000000](https://speed.cloudflare.com/__down?bytes=5000000)";
+    private const string DefaultPing204Url = "http://www.gstatic.com/generate_204";
+    private const string DefaultYtRegionUrl = "https://music.youtube.com/";
+    private const string DefaultYtVideoUrl = "https://www.youtube.com/watch?v=gd6l71tK6PY";
+    private const string DefaultGeminiUrl = "https://gemini.google.com/";
+    private const string DefaultGoogleSpeedUrl = "https://www.google.com/";
+    private const string DefaultGitHubUrl = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe";
+    private const string DefaultTwitterUrl = "https://x.com/";
+    private const string DefaultTelegramUrl = "https://t.me/Telegram/270";
+    private const string DefaultCloudflareUrl = "https://speed.cloudflare.com/__down?bytes=5000000";
 
     private readonly LocalMihomoService _mihomo = new();
-    private readonly ObservableCollection<string> _subUrlHistory = new();
+    private readonly ObservableCollection<SubscriptionProfile> _profiles = new();
     private readonly ObservableCollection<NodeItem> _nodes = new();
     private readonly ObservableCollection<MeasureResult> _results = new();
 
+    private SubscriptionProfile? _activeProfile;
     private ICollectionView? _nodesView;
     private ICollectionView? _resultsView;
     private CancellationTokenSource? _cts;
@@ -56,7 +57,7 @@ public partial class MainWindow : Window
         LocalizationService.EnsureCacheInitialized();
 
         ListRouterGroups.ItemsSource = _routerGroups;
-        CmbSubUrl.ItemsSource = _subUrlHistory;
+        ListProfiles.ItemsSource = _profiles;
         ListNodes.ItemsSource = _nodes;
         GridResults.ItemsSource = _results;
 
@@ -77,10 +78,18 @@ public partial class MainWindow : Window
         UpdateSelectedCount();
 
         SourceInitialized += (_, _) => EnableDarkTitleBar();
+        Loaded += MainWindow_Loaded;
         Closing += (_, _) => SaveSettings();
         Closed += (_, _) => _mihomo.Dispose();
 
         _ = LoadRouterProxyGroupsAsync();
+    }
+
+    private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
+    {
+        Loaded -= MainWindow_Loaded;
+        if (_activeProfile != null)
+            await ActivateProfileAsync(_activeProfile, forceUpdate: false);
     }
 
     private void Results_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -140,15 +149,24 @@ public partial class MainWindow : Window
             var data = SettingsService.LoadAppSettings();
             if (data == null) return;
 
-            _subUrlHistory.Clear();
-            if (data.SubUrlHistory != null)
+            _profiles.Clear();
+            if (data.Profiles != null && data.Profiles.Count > 0)
             {
+                foreach (var p in data.Profiles.Where(x => !string.IsNullOrWhiteSpace(x.Url)))
+                    _profiles.Add(p);
+            }
+            else if (data.SubUrlHistory != null)
+            {
+                int idx = 1;
                 foreach (var url in data.SubUrlHistory.Where(u => !string.IsNullOrWhiteSpace(u)).Distinct())
-                    _subUrlHistory.Add(url.Trim());
+                    _profiles.Add(new SubscriptionProfile { Name = $"Profile {idx++}", Url = url.Trim() });
             }
 
-            if (!string.IsNullOrWhiteSpace(data.LastSubUrl)) CmbSubUrl.Text = data.LastSubUrl;
-            else if (_subUrlHistory.Count > 0) CmbSubUrl.Text = _subUrlHistory[0];
+            if (!string.IsNullOrEmpty(data.ActiveProfileId))
+            {
+                _activeProfile = _profiles.FirstOrDefault(p => p.Id == data.ActiveProfileId);
+                if (_activeProfile != null) _activeProfile.IsSelected = true;
+            }
 
             if (!string.IsNullOrWhiteSpace(data.MihomoPath)) TxtMihomoPath.Text = data.MihomoPath;
             if (!string.IsNullOrWhiteSpace(data.YtDlpPath)) TxtYtDlpPath.Text = data.YtDlpPath;
@@ -201,8 +219,8 @@ public partial class MainWindow : Window
 
         var data = new AppSettings
         {
-            LastSubUrl = CmbSubUrl.Text.Trim(),
-            SubUrlHistory = _subUrlHistory.Take(MaxSubUrlHistory).ToList(),
+            Profiles = _profiles.ToList(),
+            ActiveProfileId = _activeProfile?.Id,
             MihomoPath = TxtMihomoPath.Text.Trim(),
             YtDlpPath = TxtYtDlpPath.Text.Trim(),
             RouterApiUrl = TxtRouterApiUrl.Text.Trim(),
@@ -242,26 +260,6 @@ public partial class MainWindow : Window
         }
 
         SettingsService.SaveAppSettings(data);
-    }
-
-    private void RememberSubUrl(string url)
-    {
-        var trimmed = url.Trim();
-        if (string.IsNullOrEmpty(trimmed)) return;
-
-        int existingIndex = _subUrlHistory.IndexOf(trimmed);
-        if (existingIndex == 0)
-        {
-            SaveSettings();
-            return;
-        }
-
-        if (existingIndex > 0) _subUrlHistory.RemoveAt(existingIndex);
-        _subUrlHistory.Insert(0, trimmed);
-        while (_subUrlHistory.Count > MaxSubUrlHistory) _subUrlHistory.RemoveAt(_subUrlHistory.Count - 1);
-
-        CmbSubUrl.Text = trimmed;
-        SaveSettings();
     }
 
     private void AppendLog(string message)
@@ -373,15 +371,35 @@ public partial class MainWindow : Window
         {
             if (_mihomo.IsRunning) _mihomo.Stop();
 
+            AppendLog("Downloading mihomo.exe: ");
+            int mihomoLogPos = TxtLog.Text.TrimEnd('\r', '\n').Length;
+            bool mihomoActive = true;
+
             TxtMihomoPath.Text = await ToolDownloadService.DownloadLatestMihomoAsync(
-                s => Dispatcher.InvokeAsync(() => LblStatus.Content = s),
-                l => Dispatcher.InvokeAsync(() => AppendLog(l)),
-                CancellationToken.None);
+                s => Dispatcher.InvokeAsync(() => LblStatus.Content = s).Task,
+                _ => Task.CompletedTask,
+                CancellationToken.None,
+                (curMbs, mb, elapsed) => UpdateLogSuffix(
+                    mihomoLogPos,
+                    $"{curMbs:F2} MB/s ({mb:F1} MB / {elapsed:F1}s)",
+                    () => mihomoActive));
+            mihomoActive = false;
+            UpdateLogSuffix(mihomoLogPos, "Done");
+
+            AppendLog("Downloading yt-dlp.exe: ");
+            int ytdlpLogPos = TxtLog.Text.TrimEnd('\r', '\n').Length;
+            bool ytdlpActive = true;
 
             TxtYtDlpPath.Text = await ToolDownloadService.DownloadLatestYtDlpAsync(
-                s => Dispatcher.InvokeAsync(() => LblStatus.Content = s),
-                l => Dispatcher.InvokeAsync(() => AppendLog(l)),
-                CancellationToken.None);
+                s => Dispatcher.InvokeAsync(() => LblStatus.Content = s).Task,
+                _ => Task.CompletedTask,
+                CancellationToken.None,
+                (curMbs, mb, elapsed) => UpdateLogSuffix(
+                    ytdlpLogPos,
+                    $"{curMbs:F2} MB/s ({mb:F1} MB / {elapsed:F1}s)",
+                    () => ytdlpActive));
+            ytdlpActive = false;
+            UpdateLogSuffix(ytdlpLogPos, "Done");
 
             SaveSettings();
             LblStatus.Content = LocalizationService.Get("Status_ToolsUpdated");
@@ -414,7 +432,8 @@ public partial class MainWindow : Window
         BtnDownloadTools.IsEnabled = !busy;
         BtnBrowseMihomo.IsEnabled = !busy;
         BtnBrowseYtDlp.IsEnabled = !busy;
-        CmbSubUrl.IsEnabled = !busy;
+        TxtSubUrl.IsEnabled = !busy;
+        ListProfiles.IsEnabled = !busy;
         TxtMihomoPath.IsEnabled = !busy;
         TxtYtDlpPath.IsEnabled = !busy;
         TxtTargetUrl.IsEnabled = !busy;

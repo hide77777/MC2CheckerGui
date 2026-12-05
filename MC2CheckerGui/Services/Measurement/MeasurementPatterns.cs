@@ -35,9 +35,8 @@ public static partial class MeasurementPatterns
 
     public static readonly FrozenSet<string> GeminiBlockedCountries = new[]
     {
-        "CHN", "CN", "HKG", "HK", "MAC", "MO",
-        "RUS", "RU", "BLR", "BY", "PRK", "KP",
-        "IRN", "IR", "SYR", "SY", "CUB", "CU"
+        "CN", "CHN", "RU", "RUS", "BY", "BLR",
+        "KP", "PRK", "IR", "IRN", "SY", "SYR", "CU", "CUB"
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     [GeneratedRegex(@"t\.me/([A-Za-z0-9_]+)/(\d+)", RegexOptions.IgnoreCase)]

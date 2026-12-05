@@ -1,8 +1,7 @@
 ﻿using System;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
-using System.Linq;
-using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
@@ -10,180 +9,173 @@ using System.Threading.Tasks;
 
 namespace MC2CheckerGui.Services;
 
-/// <summary>mihomo.exe / yt-dlp.exe のパス解決および GitHub からのストリーミング更新。</summary>
+/// <summary>mihomo.exe と yt-dlp.exe の配置解決および最新リリース取得。</summary>
 public static class ToolDownloadService
 {
-    private static readonly HttpClient GitHubClient = CreateGitHubHttpClient();
-
-    private static HttpClient CreateGitHubHttpClient()
+    private static readonly HttpClient Http = new()
     {
-        var handler = new SocketsHttpHandler
-        {
-            UseProxy = false,
-            AllowAutoRedirect = true,
-            AutomaticDecompression = DecompressionMethods.All,
-            ConnectTimeout = TimeSpan.FromSeconds(15),
-            PooledConnectionLifetime = TimeSpan.FromMinutes(2)
-        };
-        var client = new HttpClient(handler) { Timeout = TimeSpan.FromMinutes(3) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("MC2CheckerGui/1.0");
-        client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
-        return client;
+        Timeout = TimeSpan.FromMinutes(3)
+    };
+
+    static ToolDownloadService()
+    {
+        Http.DefaultRequestHeaders.UserAgent.ParseAdd("MC2CheckerGui/1.0");
     }
 
-    /// <summary>入力パス・アプリ直下・tools フォルダ・PATH 環境変数から実行ファイルを解決する。</summary>
-    public static string? ResolveExecutablePath(string inputPath)
+    public static string ToolsDir => Path.Combine(AppContext.BaseDirectory, "tools");
+
+    public static string? ResolveExecutablePath(string? configuredPath)
     {
-        if (string.IsNullOrWhiteSpace(inputPath)) return null;
-        if (File.Exists(inputPath)) return Path.GetFullPath(inputPath);
-
-        var inBaseDir = Path.Combine(AppContext.BaseDirectory, inputPath);
-        if (File.Exists(inBaseDir)) return inBaseDir;
-
-        var fileNameOnly = Path.GetFileName(inputPath);
-        var inToolsDir = Path.Combine(SettingsService.ToolsDir, fileNameOnly);
-        if (File.Exists(inToolsDir)) return inToolsDir;
-
-        var pathEnv = Environment.GetEnvironmentVariable("PATH");
-        if (!string.IsNullOrEmpty(pathEnv))
+        if (!string.IsNullOrWhiteSpace(configuredPath))
         {
-            foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
-            {
-                try
-                {
-                    var candidate = Path.Combine(dir.Trim(), fileNameOnly);
-                    if (File.Exists(candidate)) return candidate;
-                }
-                catch { }
-            }
+            string expanded = Environment.ExpandEnvironmentVariables(configuredPath.Trim());
+            if (File.Exists(expanded)) return Path.GetFullPath(expanded);
+
+            string relToBase = Path.Combine(AppContext.BaseDirectory, expanded);
+            if (File.Exists(relToBase)) return Path.GetFullPath(relToBase);
         }
+
+        string defaultMihomo = Path.Combine(ToolsDir, "mihomo.exe");
+        if (File.Exists(defaultMihomo)) return Path.GetFullPath(defaultMihomo);
+
         return null;
     }
 
-    /// <summary>最新の mihomo.exe を GitHub Release からストリーミング取得する。</summary>
+    /// <summary>最新の mihomo.exe（Windows amd64）をダウンロードして配置する。</summary>
     public static async Task<string> DownloadLatestMihomoAsync(
-        Action<string> onStatus,
-        Action<string> onLog,
-        CancellationToken ct)
+        Func<string, Task>? onStatus,
+        Func<string, Task>? onLog,
+        CancellationToken ct,
+        Action<double, double, double>? onProgress = null)
     {
-        Directory.CreateDirectory(SettingsService.ToolsDir);
-        var destExe = Path.Combine(SettingsService.ToolsDir, "mihomo.exe");
+        Directory.CreateDirectory(ToolsDir);
+        if (onStatus != null) await onStatus("Downloading mihomo...");
+        if (onLog != null) await onLog("Fetching latest mihomo release info...");
 
-        onStatus("Fetching latest mihomo info from GitHub...");
-        onLog("Checking latest release on GitHub (MetaCubeX/mihomo)...");
-
-        using var apiResp = await GitHubClient.GetAsync("[https://api.github.com/repos/MetaCubeX/mihomo/releases/latest](https://api.github.com/repos/MetaCubeX/mihomo/releases/latest)", ct).ConfigureAwait(false);
+        using var apiResp = await Http.GetAsync("https://api.github.com/repos/MetaCubeX/mihomo/releases/latest", ct).ConfigureAwait(false);
         apiResp.EnsureSuccessStatusCode();
 
-        await using var jsonStream = await apiResp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        using var doc = await JsonDocument.ParseAsync(jsonStream, cancellationToken: ct).ConfigureAwait(false);
-        var tag = doc.RootElement.TryGetProperty("tag_name", out var tagEl) ? tagEl.GetString() ?? "unknown" : "unknown";
+        await using var stream = await apiResp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        using var doc = await JsonDocument.ParseAsync(stream, cancellationToken: ct).ConfigureAwait(false);
 
-        string? assetName = null;
         string? downloadUrl = null;
-        if (doc.RootElement.TryGetProperty("assets", out var assetsEl) && assetsEl.ValueKind == JsonValueKind.Array)
+        string? assetName = null;
+        if (doc.RootElement.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
         {
-            foreach (var asset in assetsEl.EnumerateArray())
+            foreach (var asset in assets.EnumerateArray())
             {
-                var name = asset.GetProperty("name").GetString() ?? "";
-                if (name.StartsWith("mihomo-windows-amd64-v", StringComparison.OrdinalIgnoreCase) &&
+                string? name = asset.TryGetProperty("name", out var n) ? n.GetString() : null;
+                string? url = asset.TryGetProperty("browser_download_url", out var u) ? u.GetString() : null;
+                if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(url)) continue;
+
+                if (name.Contains("windows", StringComparison.OrdinalIgnoreCase) &&
+                    name.Contains("amd64", StringComparison.OrdinalIgnoreCase) &&
+                    !name.Contains("compatible", StringComparison.OrdinalIgnoreCase) &&
                     name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
                 {
+                    downloadUrl = url;
                     assetName = name;
-                    downloadUrl = asset.GetProperty("browser_download_url").GetString();
                     break;
-                }
-                if (downloadUrl == null &&
-                    name.Contains("windows-amd64", StringComparison.OrdinalIgnoreCase) &&
-                    name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) &&
-                    !name.Contains("compatible", StringComparison.OrdinalIgnoreCase))
-                {
-                    assetName = name;
-                    downloadUrl = asset.GetProperty("browser_download_url").GetString();
                 }
             }
         }
 
-        if (string.IsNullOrEmpty(downloadUrl))
-            throw new InvalidOperationException("Windows 64bit ZIP asset for mihomo not found.");
+        if (string.IsNullOrEmpty(downloadUrl) || string.IsNullOrEmpty(assetName))
+            throw new InvalidOperationException("mihomo Windows amd64 release asset not found.");
 
-        onStatus($"Downloading mihomo {tag}...");
-        onLog($"Downloading: {assetName} ({tag})");
+        string tempZip = Path.Combine(ToolsDir, assetName);
+        await DownloadFileWithSpeedAsync(downloadUrl, tempZip, ct, onProgress).ConfigureAwait(false);
 
-        var tempZip = Path.Combine(Path.GetTempPath(), $"mihomo_{Guid.NewGuid():N}.zip");
+        string extractDir = Path.Combine(ToolsDir, "_mihomo_extract");
+        if (Directory.Exists(extractDir)) Directory.Delete(extractDir, recursive: true);
+        ZipFile.ExtractToDirectory(tempZip, extractDir, overwriteFiles: true);
+
+        string? extractedExe = null;
+        foreach (string file in Directory.EnumerateFiles(extractDir, "*.exe", SearchOption.AllDirectories))
+        {
+            extractedExe = file;
+            break;
+        }
+
+        if (string.IsNullOrEmpty(extractedExe))
+            throw new FileNotFoundException("Extracted mihomo executable not found.");
+
+        string destExe = Path.Combine(ToolsDir, "mihomo.exe");
+        File.Copy(extractedExe, destExe, overwrite: true);
+
+        try { Directory.Delete(extractDir, recursive: true); } catch { }
+        try { File.Delete(tempZip); } catch { }
+
+        return Path.GetFullPath(destExe);
+    }
+
+    //// <summary>最新の yt-dlp.exe をダウンロードして配置する。</summary>
+    public static async Task<string> DownloadLatestYtDlpAsync(
+        Func<string, Task>? onStatus,
+        Func<string, Task>? onLog,
+        CancellationToken ct,
+        Action<double, double, double>? onProgress = null)
+    {
+        Directory.CreateDirectory(ToolsDir);
+        if (onStatus != null) await onStatus("Downloading yt-dlp...");
+        if (onLog != null) await onLog("Fetching latest yt-dlp release...");
+
+        const string url = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe";
+        string destExe = Path.Combine(ToolsDir, "yt-dlp.exe");
+        await DownloadFileWithSpeedAsync(url, destExe, ct, onProgress).ConfigureAwait(false);
+
+        return Path.GetFullPath(destExe);
+    }
+
+    private static async Task DownloadFileWithSpeedAsync(
+        string url,
+        string destPath,
+        CancellationToken ct,
+        Action<double, double, double>? onProgress)
+    {
+        using var resp = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
+        resp.EnsureSuccessStatusCode();
+
+        byte[] buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(65536);
+        long totalBytes = 0;
+        long startTs = Stopwatch.GetTimestamp();
+        long lastReportTs = startTs;
+
         try
         {
-            await DownloadFileStreamAsync(downloadUrl, tempZip, ct).ConfigureAwait(false);
-            using var archive = ZipFile.OpenRead(tempZip);
-            var exeEntry = archive.Entries.FirstOrDefault(e => e.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-                ?? throw new InvalidOperationException("No .exe found inside downloaded ZIP.");
+            await using var remoteStream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            await using var fileStream = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None, 65536, useAsync: true);
 
-            var tempExe = destExe + ".tmp";
-            exeEntry.ExtractToFile(tempExe, overwrite: true);
-            File.Move(tempExe, destExe, overwrite: true);
+            int read;
+            while ((read = await remoteStream.ReadAsync(buffer.AsMemory(0, buffer.Length), ct).ConfigureAwait(false)) > 0)
+            {
+                await fileStream.WriteAsync(buffer.AsMemory(0, read), ct).ConfigureAwait(false);
+                totalBytes += read;
+
+                long nowTs = Stopwatch.GetTimestamp();
+                double sinceLastMs = Stopwatch.GetElapsedTime(lastReportTs, nowTs).TotalMilliseconds;
+                if (onProgress != null && sinceLastMs >= 150)
+                {
+                    double elapsedSec = Math.Max(Stopwatch.GetElapsedTime(startTs, nowTs).TotalSeconds, 0.05);
+                    double intervalSec = Math.Max(sinceLastMs / 1000.0, 0.05);
+                    double curMbs = (totalBytes - (totalBytes - read)) / (1024.0 * 1024.0) / intervalSec;
+                    double avgMbs = (totalBytes / (1024.0 * 1024.0)) / elapsedSec;
+                    double mb = totalBytes / (1024.0 * 1024.0);
+                    onProgress(curMbs > 0 ? curMbs : avgMbs, mb, elapsedSec);
+                    lastReportTs = nowTs;
+                }
+            }
+
+            if (onProgress != null)
+            {
+                double totalElapsedSec = Math.Max(Stopwatch.GetElapsedTime(startTs).TotalSeconds, 0.05);
+                double mb = totalBytes / (1024.0 * 1024.0);
+                onProgress(mb / totalElapsedSec, mb, totalElapsedSec);
+            }
         }
         finally
         {
-            try { if (File.Exists(tempZip)) File.Delete(tempZip); } catch { }
+            System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
         }
-
-        onLog($"Saved mihomo.exe ({tag}): {destExe}");
-        return destExe;
-    }
-
-    /// <summary>最新の yt-dlp.exe を GitHub Release からストリーミング取得する。</summary>
-    public static async Task<string> DownloadLatestYtDlpAsync(
-        Action<string> onStatus,
-        Action<string> onLog,
-        CancellationToken ct)
-    {
-        Directory.CreateDirectory(SettingsService.ToolsDir);
-        var destExe = Path.Combine(SettingsService.ToolsDir, "yt-dlp.exe");
-
-        onStatus("Fetching latest yt-dlp info from GitHub...");
-        onLog("Checking latest release on GitHub (yt-dlp/yt-dlp)...");
-
-        using var apiResp = await GitHubClient.GetAsync("[https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest](https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest)", ct).ConfigureAwait(false);
-        apiResp.EnsureSuccessStatusCode();
-
-        await using var jsonStream = await apiResp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        using var doc = await JsonDocument.ParseAsync(jsonStream, cancellationToken: ct).ConfigureAwait(false);
-        var tag = doc.RootElement.TryGetProperty("tag_name", out var tagEl) ? tagEl.GetString() ?? "unknown" : "unknown";
-
-        string? downloadUrl = null;
-        if (doc.RootElement.TryGetProperty("assets", out var assetsEl) && assetsEl.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var asset in assetsEl.EnumerateArray())
-            {
-                var name = asset.GetProperty("name").GetString() ?? "";
-                if (name.Equals("yt-dlp.exe", StringComparison.OrdinalIgnoreCase))
-                {
-                    downloadUrl = asset.GetProperty("browser_download_url").GetString();
-                    break;
-                }
-            }
-        }
-
-        downloadUrl ??= "[https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe](https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe)";
-
-        onStatus($"Downloading yt-dlp {tag}...");
-        onLog($"Downloading: yt-dlp.exe ({tag})");
-
-        var tempExe = destExe + ".tmp";
-        long bytes = await DownloadFileStreamAsync(downloadUrl, tempExe, ct).ConfigureAwait(false);
-        File.Move(tempExe, destExe, overwrite: true);
-
-        onLog($"Saved yt-dlp.exe ({tag}): {destExe} ({bytes / 1048576.0:F1} MB)");
-        return destExe;
-    }
-
-    private static async Task<long> DownloadFileStreamAsync(string url, string destPath, CancellationToken ct)
-    {
-        using var resp = await GitHubClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false);
-        resp.EnsureSuccessStatusCode();
-        await using var src = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
-        await using var dst = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, useAsync: true);
-        await src.CopyToAsync(dst, 81920, ct).ConfigureAwait(false);
-        return dst.Length;
     }
 }

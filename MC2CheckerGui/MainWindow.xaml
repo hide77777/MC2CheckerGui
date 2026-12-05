@@ -29,7 +29,7 @@
             <Setter Property="Background" Value="{StaticResource BgPanel}"/>
         </Style>
 
-        <!-- TextBox（無効化時も白くならないテンプレート） -->
+        <!-- TextBox -->
         <Style TargetType="TextBox">
             <Setter Property="Background" Value="{StaticResource BgInput}"/>
             <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
@@ -87,7 +87,7 @@
             </Setter>
         </Style>
 
-        <!-- ComboBox（編集可能 / 選択専用の両方をダークテーマ化） -->
+        <!-- ComboBox -->
         <Style TargetType="ComboBox">
             <Setter Property="Background" Value="{StaticResource BgInput}"/>
             <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
@@ -112,7 +112,6 @@
                                     <ColumnDefinition Width="26"/>
                                 </Grid.ColumnDefinitions>
 
-                                <!-- 選択専用時の表示 -->
                                 <ContentPresenter x:Name="ContentSite" Grid.Column="0"
                                                   IsHitTestVisible="False"
                                                   Content="{TemplateBinding SelectionBoxItem}"
@@ -120,7 +119,6 @@
                                                   Margin="6,2,4,2"
                                                   VerticalAlignment="Center" HorizontalAlignment="Left"/>
 
-                                <!-- 編集可能時の入力欄 -->
                                 <TextBox x:Name="PART_EditableTextBox" Grid.Column="0"
                                          Visibility="Hidden"
                                          Background="Transparent"
@@ -131,7 +129,6 @@
                                          VerticalContentAlignment="Center"
                                          IsReadOnly="{TemplateBinding IsReadOnly}"/>
 
-                                <!-- ドロップダウン開閉ボタン -->
                                 <ToggleButton x:Name="ToggleButton" Grid.Column="0" Grid.ColumnSpan="2"
                                               Focusable="False" ClickMode="Press"
                                               IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}">
@@ -214,7 +211,7 @@
             <Setter Property="BorderBrush" Value="{StaticResource AccentHover}"/>
         </Style>
 
-        <!-- ListBox（無効化時も白くならないテンプレート） -->
+        <!-- ListBox -->
         <Style TargetType="ListBox">
             <Setter Property="Background" Value="{StaticResource BgInput}"/>
             <Setter Property="Foreground" Value="{StaticResource TextMain}"/>
@@ -284,7 +281,7 @@
             <Setter Property="Foreground" Value="#FFFFFF"/>
         </Style>
 
-        <!-- ScrollBar（縦・横すべてをダークテーマ化） -->
+        <!-- ScrollBar -->
         <Style x:Key="ScrollBarThumbStyle" TargetType="Thumb">
             <Setter Property="OverridesDefaultStyle" Value="True"/>
             <Setter Property="IsTabStop" Value="False"/>
@@ -309,7 +306,6 @@
             <Setter Property="OverridesDefaultStyle" Value="True"/>
             <Setter Property="Background" Value="#1E1E1E"/>
             <Style.Triggers>
-                <!-- 縦スクロールバー -->
                 <Trigger Property="Orientation" Value="Vertical">
                     <Setter Property="Width" Value="12"/>
                     <Setter Property="Height" Value="Auto"/>
@@ -334,7 +330,6 @@
                     </Setter>
                 </Trigger>
 
-                <!-- 横スクロールバー -->
                 <Trigger Property="Orientation" Value="Horizontal">
                     <Setter Property="Width" Value="Auto"/>
                     <Setter Property="Height" Value="12"/>
@@ -360,7 +355,6 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
-
     </Window.Resources>
 
     <Grid Margin="14">
@@ -374,8 +368,7 @@
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- サブスク URL & ツール設定 -->
-        <!-- 最上段：左側「Subscribe（幅調整）」 / 中央「Start」 / 右側「Language」 -->
+        <!-- 最上段：左側「Subscribe」 / 中央「Start」 / 右側「Language」 -->
         <Grid Grid.Row="0" Margin="0,0,0,8">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
@@ -385,7 +378,7 @@
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
 
-            <!-- 左側：サブスクリプション・実行ツール設定 -->
+            <!-- 左側：サブスクリプション・プロファイルカード・ツール設定 -->
             <GroupBox Grid.Column="0" Header="{DynamicResource Group_Subscribe}" Padding="8">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -400,29 +393,153 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="6"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="6"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <!-- 1行目：サブスク URL -->
+                    <!-- 1行目：新規サブスク URL 入力（Import 後に自動クリアして非表示） -->
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Label_Profile}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <ComboBox x:Name="CmbSubUrl" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="4"
-                              IsEditable="True" VerticalContentAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBox x:Name="TxtSubUrl" Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="4"
+                             Height="28" Padding="6,0" VerticalContentAlignment="Center" Margin="0,0,6,0"/>
                     <StackPanel Grid.Row="0" Grid.Column="5" Orientation="Horizontal">
                         <Button x:Name="BtnLoadSub" Content="{DynamicResource Btn_Import}" Click="BtnLoadSub_Click"
-                                Style="{StaticResource PrimaryButtonStyle}" Padding="10,4" Margin="0,0,6,0"/>
-                        <Button x:Name="BtnUpdateSub" Content="{DynamicResource Btn_Update}" Click="BtnUpdateSub_Click" Padding="10,4"/>
+                                Style="{StaticResource PrimaryButtonStyle}" Height="28" Padding="10,0" Margin="0,0,6,0"/>
+                        <Button x:Name="BtnUpdateSub" Content="{DynamicResource Btn_Update}" Click="BtnUpdateSub_Click"
+                                Height="28" Padding="10,0"/>
                     </StackPanel>
 
-                    <!-- 2行目：Mihomo パス / yt-dlp パス / 参照 / GitHub からツールを取得・更新 -->
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource Label_MihomoPath}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <TextBox x:Name="TxtMihomoPath" Grid.Row="2" Grid.Column="1"
+                    <!-- 2行目：Clash Verge 風プロファイルカード一覧（URL 非表示・回転更新アイコン・使用量・期限） -->
+                    <ScrollViewer Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="6"
+                                  HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                                  MinHeight="72" MaxHeight="82">
+                        <ItemsControl x:Name="ListProfiles">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Width="215" Margin="0,0,8,2" Padding="10,7,10,6" CornerRadius="6"
+                                            BorderThickness="1" Cursor="Hand"
+                                            MouseLeftButtonUp="ProfileCard_MouseLeftButtonUp">
+                                        <Border.ContextMenu>
+                                            <ContextMenu Background="#2D2D30" Foreground="#E6E6E6" BorderBrush="#55555C">
+                                                <MenuItem Header="Update" Click="ProfileCardUpdate_Click" CommandParameter="{Binding}"/>
+                                                <MenuItem Header="Delete" Click="ProfileCardDelete_Click" CommandParameter="{Binding}"/>
+                                            </ContextMenu>
+                                        </Border.ContextMenu>
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="Background" Value="#252526"/>
+                                                <Setter Property="BorderBrush" Value="#3F3F46"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                        <Setter Property="Background" Value="#1E2B3A"/>
+                                                        <Setter Property="BorderBrush" Value="#2196F3"/>
+                                                        <Setter Property="BorderThickness" Value="2,1,1,1"/>
+                                                    </DataTrigger>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter Property="BorderBrush" Value="#3794FF"/>
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="8"/>
+                                                <RowDefinition Height="Auto"/>
+                                                <RowDefinition Height="5"/>
+                                                <RowDefinition Height="3"/>
+                                            </Grid.RowDefinitions>
+
+                                            <!-- 上段：プロファイル名 ＋ 右側回転更新ボタン -->
+                                            <Grid Grid.Row="0">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{Binding Name}" FontWeight="Bold" FontSize="13"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,6,0">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="#F0F0F0"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                    <Setter Property="Foreground" Value="#3794FF"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+
+                                                <Button Grid.Column="1" Width="22" Height="22" Padding="0"
+                                                        Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                                        Click="ProfileCardUpdate_Click" CommandParameter="{Binding}"
+                                                        ToolTip="Update">
+                                                    <Path Data="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"
+                                                          Stretch="Uniform" Width="13" Height="13" Fill="#CCCCCC"
+                                                          RenderTransformOrigin="0.5,0.5">
+                                                        <Path.RenderTransform>
+                                                            <RotateTransform Angle="0"/>
+                                                        </Path.RenderTransform>
+                                                        <Path.Style>
+                                                            <Style TargetType="Path">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsUpdating}" Value="True">
+                                                                        <Setter Property="Fill" Value="#3794FF"/>
+                                                                        <DataTrigger.EnterActions>
+                                                                            <BeginStoryboard x:Name="SpinStoryboard">
+                                                                                <Storyboard RepeatBehavior="Forever">
+                                                                                    <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                                                                     From="0" To="360" Duration="0:0:0.9"/>
+                                                                                </Storyboard>
+                                                                            </BeginStoryboard>
+                                                                        </DataTrigger.EnterActions>
+                                                                        <DataTrigger.ExitActions>
+                                                                            <StopStoryboard BeginStoryboardName="SpinStoryboard"/>
+                                                                        </DataTrigger.ExitActions>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Path.Style>
+                                                    </Path>
+                                                </Button>
+                                            </Grid>
+
+                                            <!-- 中段：左 使用量/上限 ｜ 右 終了日時 -->
+                                            <Grid Grid.Row="2">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="{Binding TrafficText}" FontSize="11" Foreground="#B8B8B8"/>
+                                                <TextBlock Grid.Column="1" Text="{Binding ExpireText}" FontSize="11" Foreground="#B8B8B8"/>
+                                            </Grid>
+
+                                            <!-- 下段：使用率バー -->
+                                            <ProgressBar Grid.Row="4" Minimum="0" Maximum="100" Value="{Binding UsagePercent, Mode=OneWay}"
+             Height="3" BorderThickness="0" Background="#38383E" Foreground="#2196F3"/>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+
+                    <!-- 3行目：Mihomo パス / yt-dlp パス -->
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="{DynamicResource Label_MihomoPath}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBox x:Name="TxtMihomoPath" Grid.Row="4" Grid.Column="1"
                              Height="28" Padding="5,0" VerticalAlignment="Center" VerticalContentAlignment="Center" Margin="0,0,4,0"/>
-                    <Button x:Name="BtnBrowseMihomo" Content="{DynamicResource Btn_Browse}" Grid.Row="2" Grid.Column="2"
+                    <Button x:Name="BtnBrowseMihomo" Content="{DynamicResource Btn_Browse}" Grid.Row="4" Grid.Column="2"
                             Height="28" Click="BtnBrowseMihomo_Click" Padding="8,0" Margin="0,0,10,0"/>
 
-                    <TextBlock Grid.Row="2" Grid.Column="3" Text="{DynamicResource Label_YtDlpPath}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <TextBox x:Name="TxtYtDlpPath" Grid.Row="2" Grid.Column="4"
+                    <TextBlock Grid.Row="4" Grid.Column="3" Text="{DynamicResource Label_YtDlpPath}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBox x:Name="TxtYtDlpPath" Grid.Row="4" Grid.Column="4"
                              Height="28" Padding="5,0" VerticalAlignment="Center" VerticalContentAlignment="Center" Margin="0,0,4,0"/>
-                    <StackPanel Grid.Row="2" Grid.Column="5" Orientation="Horizontal">
+                    <StackPanel Grid.Row="4" Grid.Column="5" Orientation="Horizontal">
                         <Button x:Name="BtnBrowseYtDlp" Content="{DynamicResource Btn_Browse}" Click="BtnBrowseYtDlp_Click" Padding="8,4" Margin="0,0,6,0"/>
                         <Button x:Name="BtnDownloadTools" Content="{DynamicResource Btn_UpdateTools}" Click="BtnDownloadTools_Click" Padding="10,4"
                                 ToolTip="{DynamicResource Tip_UpdateTools}"/>
@@ -444,7 +561,6 @@
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <!-- 1行目：測定内容コンボボックス ＋ ボタン3つ -->
                     <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Label_TestMode}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <ComboBox x:Name="CmbTestMode" Grid.Row="0" Grid.Column="1" SelectedIndex="0"
                               Height="28" VerticalAlignment="Center" VerticalContentAlignment="Center" Margin="0,0,8,0"
@@ -468,14 +584,13 @@
                                 ToolTip="{DynamicResource Tip_Export}"/>
                     </StackPanel>
 
-                    <!-- 2行目：テスト対象URL -->
                     <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource Label_TestUrl}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                     <TextBox x:Name="TxtTargetUrl" Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2"
                              Height="28" Padding="6,0" VerticalAlignment="Center" VerticalContentAlignment="Center"/>
                 </Grid>
             </GroupBox>
 
-            <!-- 右側：Language ボックス（1行目：言語選択 / 2行目：Apply ボタン） -->
+            <!-- 右側：Language -->
             <GroupBox Grid.Column="4" Header="Language" Padding="8">
                 <Grid>
                     <Grid.RowDefinitions>
@@ -493,14 +608,14 @@
                     </ComboBox>
 
                     <Button Grid.Row="2" x:Name="BtnApplyLanguage" Content="{DynamicResource Btn_Apply}"
-        Click="BtnApplyLanguage_Click"
-        Style="{StaticResource PrimaryButtonStyle}"
-        Height="28" Width="105"/>
+                            Click="BtnApplyLanguage_Click"
+                            Style="{StaticResource PrimaryButtonStyle}"
+                            Height="28" Width="105"/>
                 </Grid>
             </GroupBox>
         </Grid>
 
-        <!-- ノード選択・実行 ＆ 右側MC2グループ -->
+        <!-- 中段：ノード選択 ＆ 右側 MC2 グループ -->
         <Grid Grid.Row="1" Margin="0">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="ColNodeSelect" Width="*" MinWidth="420" MaxWidth="1200"/>
@@ -517,7 +632,6 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
-                    <!-- 1行目（Grid.Row="0"）：絞込 ＆ 排除 -->
                     <Grid Grid.Row="0" Margin="0,0,0,6">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
@@ -538,7 +652,6 @@
                         <Button x:Name="BtnClearNodeExclude" Grid.Column="6" Content="×" Click="BtnClearNodeExclude_Click" Padding="7,2"/>
                     </Grid>
 
-                    <!-- 2行目（Grid.Row="1"）：全選択・全解除・地域ボタン・選択中件数 -->
                     <WrapPanel x:Name="PanelSelectButtons" Grid.Row="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
                         <Button Content="{DynamicResource Btn_All}" Click="BtnSelectAll_Click" Padding="8,3" Margin="0,0,4,4"/>
                         <Button Content="{DynamicResource Btn_None}" Click="BtnDeselectAll_Click" Padding="8,3" Margin="0,0,8,4"/>
@@ -555,7 +668,6 @@
                         <TextBlock x:Name="LblSelectedCount" Text="{DynamicResource Label_SelectedCountInit}" VerticalAlignment="Center" FontWeight="Bold" Margin="0,0,0,4"/>
                     </WrapPanel>
 
-                    <!-- 3行目（Grid.Row="2"）：ノードチェックボックス一覧 -->
                     <ListBox Grid.Row="2" x:Name="ListNodes"
                              ScrollViewer.VerticalScrollBarVisibility="Auto"
                              ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -639,7 +751,7 @@
                 </GridSplitter.Template>
             </GridSplitter>
 
-            <!-- 右半分：MC2 現在のノードグループ（1列表示） -->
+            <!-- 右半分：MC2 現在のノードグループ -->
             <GroupBox Grid.Column="2" Header="{DynamicResource Group_RouterGroups}" Padding="8">
                 <Grid>
                     <Grid.RowDefinitions>
@@ -647,13 +759,11 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
-                    <!-- 上部バー：更新ボタンとステータス -->
                     <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,8">
                         <Button x:Name="BtnRefreshRouterGroups" Content="{DynamicResource Btn_Update}" Padding="10,4" Click="BtnRefreshRouterGroups_Click"/>
                         <TextBlock x:Name="LblRouterGroupStatus" Text="{DynamicResource Label_RouterStatusInit}" VerticalAlignment="Center" Margin="10,0,0,0" Foreground="#A0A0A0"/>
                     </StackPanel>
 
-                    <!-- 1列グリッド一覧 -->
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <ItemsControl x:Name="ListRouterGroups">
                             <ItemsControl.ItemsPanel>
@@ -670,11 +780,9 @@
                                                 <ColumnDefinition Width="*"/>
                                             </Grid.ColumnDefinitions>
 
-                                            <!-- 左：グループ名 -->
                                             <TextBlock Grid.Column="0" Text="{Binding GroupName}" ToolTip="{Binding GroupName}"
                                                        FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,6,0"/>
 
-                                            <!-- 右：現在の選択ノード（変更可） -->
                                             <ComboBox Grid.Column="1"
                                                       ItemsSource="{Binding AllNodes}"
                                                       SelectedItem="{Binding CurrentNode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
@@ -692,7 +800,7 @@
             </GroupBox>
         </Grid>
 
-        <!-- 中段と下段の境界を上下にドラッグできる GridSplitter -->
+        <!-- 中段・下段境界 GridSplitter -->
         <GridSplitter Grid.Row="2"
                       Height="6"
                       HorizontalAlignment="Stretch"
@@ -730,7 +838,7 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <!-- 結果テーブル用の絞り込みバー ＋ クリア ＋ ルーター接続設定 -->
+            <!-- 結果テーブル絞り込みバー ＋ クリア ＋ ルーター接続設定 -->
             <Grid Grid.Row="0" Margin="0,0,0,6">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -769,7 +877,6 @@
 
                 <TextBlock x:Name="LblResultFilterCount" Grid.Column="7" Text="" VerticalAlignment="Center" Margin="10,0,0,0" Foreground="#9CDCFE"/>
 
-                <!-- ルーターAPIの左側に「クリア」ボタン -->
                 <Button x:Name="BtnClearResults" Grid.Column="9" Content="{DynamicResource Btn_Clear}"
                         Padding="10,2" Click="BtnClearResults_Click"/>
 
@@ -938,7 +1045,7 @@
                     Margin="0,6,18,0" Padding="10,3" Opacity="0.9"
                     Click="BtnClearLog_Click"/>
         </Grid>
-        
+
         <!-- ステータスバー -->
         <StatusBar Grid.Row="6">
             <StatusBarItem x:Name="LblStatus" Content="{DynamicResource Status_Init}"/>

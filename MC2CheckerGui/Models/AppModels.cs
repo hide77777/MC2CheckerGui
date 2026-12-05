@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text.Json.Serialization;
 
 namespace MC2CheckerGui.Models;
 
@@ -11,6 +12,8 @@ public sealed record TelegramConfig(string ApiId, string ApiHash, string Phone);
 /// <summary>アプリケーション永続化設定。</summary>
 public sealed class AppSettings
 {
+    public List<SubscriptionProfile>? Profiles { get; set; }
+    public string? ActiveProfileId { get; set; }
     public string? LastSubUrl { get; set; }
     public List<string>? SubUrlHistory { get; set; }
     public string? MihomoPath { get; set; }
@@ -38,6 +41,100 @@ public sealed class AppSettings
     public string? TgApiId { get; set; }
     public string? TgApiHash { get; set; }
     public string? TgPhone { get; set; }
+}
+
+/// <summary>Clash Verge 風カード表示用のサブスクリプションプロファイル。</summary>
+public sealed class SubscriptionProfile : INotifyPropertyChanged
+{
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private bool SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return false;
+        field = value;
+        if (name != null) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        return true;
+    }
+
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..12];
+    public string Url { get; set; } = "";
+
+    private string _name = "Profile";
+    public string Name { get => _name; set => SetField(ref _name, value); }
+
+    private long _uploadBytes;
+    public long UploadBytes
+    {
+        get => _uploadBytes;
+        set { if (SetField(ref _uploadBytes, value)) NotifyUsageChanged(); }
+    }
+
+    private long _downloadBytes;
+    public long DownloadBytes
+    {
+        get => _downloadBytes;
+        set { if (SetField(ref _downloadBytes, value)) NotifyUsageChanged(); }
+    }
+
+    private long _totalBytes;
+    public long TotalBytes
+    {
+        get => _totalBytes;
+        set { if (SetField(ref _totalBytes, value)) NotifyUsageChanged(); }
+    }
+
+    private long _expireUnix;
+    public long ExpireUnix
+    {
+        get => _expireUnix;
+        set { if (SetField(ref _expireUnix, value)) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ExpireText))); }
+    }
+
+    private DateTime? _lastUpdated;
+    public DateTime? LastUpdated
+    {
+        get => _lastUpdated;
+        set => SetField(ref _lastUpdated, value);
+    }
+
+    private bool _isSelected;
+    [JsonIgnore]
+    public bool IsSelected { get => _isSelected; set => SetField(ref _isSelected, value); }
+
+    private bool _isUpdating;
+    [JsonIgnore]
+    public bool IsUpdating { get => _isUpdating; set => SetField(ref _isUpdating, value); }
+
+    [JsonIgnore]
+    public string TrafficText => TotalBytes > 0
+        ? $"{FormatBytes(UploadBytes + DownloadBytes)} / {FormatBytes(TotalBytes)}"
+        : "-";
+
+    [JsonIgnore]
+    public double UsagePercent => TotalBytes > 0
+        ? Math.Clamp((double)(UploadBytes + DownloadBytes) / TotalBytes * 100.0, 0.0, 100.0)
+        : 0.0;
+
+    [JsonIgnore]
+    public string ExpireText => ExpireUnix > 0
+        ? DateTimeOffset.FromUnixTimeSeconds(ExpireUnix).ToLocalTime().ToString("yyyy-MM-dd")
+        : "-";
+
+    private void NotifyUsageChanged()
+    {
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(TrafficText)));
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(UsagePercent)));
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        const double tb = 1024.0 * 1024 * 1024 * 1024;
+        const double gb = 1024.0 * 1024 * 1024;
+        const double mb = 1024.0 * 1024;
+        if (bytes >= tb) return $"{bytes / tb:F2}TB";
+        if (bytes >= gb) return $"{bytes / gb:F0}GB";
+        return $"{bytes / mb:F0}MB";
+    }
 }
 
 /// <summary>選択対象ノード項目。</summary>

@@ -35,8 +35,8 @@ public static class NetworkProbeService
             return (false, "-", 0);
         }
 
-        var v4Task = ProbeAsync(client, "[http://api4.ipify.org](http://api4.ipify.org)", ct);
-        var v6Task = ProbeAsync(client, "[http://api6.ipify.org](http://api6.ipify.org)", ct);
+        var v4Task = ProbeAsync(client, "http://api4.ipify.org", ct);
+        var v6Task = ProbeAsync(client, "http://api6.ipify.org", ct);
         await Task.WhenAll(v4Task, v6Task).ConfigureAwait(false);
 
         var v4 = v4Task.Result;
@@ -135,7 +135,7 @@ public static class NetworkProbeService
         if (isDead) return ("-", "-");
         try
         {
-            using var resp = await apiClient.GetAsync($"[http://127.0.0.1](http://127.0.0.1):{localApiPort}/connections", ct).ConfigureAwait(false);
+            using var resp = await apiClient.GetAsync($"http://127.0.0.1:{localApiPort}/connections", ct).ConfigureAwait(false);
             if (resp.IsSuccessStatusCode)
             {
                 await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);

@@ -36,7 +36,7 @@ public static class TelegramSpeedService
         int messageId = int.Parse(linkMatch.Groups[2].Value);
 
         Directory.CreateDirectory(toolsDir);
-        Helpers.Log = (_, _) => { };
+        WTelegram.Helpers.Log = (_, _) => { };
 
         string? ConfigProvider(string what) => what switch
         {
