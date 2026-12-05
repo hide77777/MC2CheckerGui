@@ -292,19 +292,29 @@ public sealed partial class LocalMihomoService : IDisposable
 
     private static string BuildConfigYaml(string secret)
     {
+        string ipMode = SettingsService.MeasureIpMode;
+        bool enableIpv6 = ipMode is "IPV6" or "DUAL";
+        string ipVersionOverride = ipMode switch
+        {
+            "IPV6" => "ipv6",
+            "DUAL" => "ipv6-prefer",
+            _ => "ipv4"
+        };
+
         var sb = new StringBuilder(1024);
         sb.AppendLine($"mixed-port: {LocalProxyPort}");
         sb.AppendLine("allow-lan: false");
         sb.AppendLine("bind-address: 127.0.0.1");
         sb.AppendLine("mode: rule");
         sb.AppendLine("log-level: silent");
-        sb.AppendLine("ipv6: true");
+        sb.AppendLine($"ipv6: {(enableIpv6 ? "true" : "false")}");
         sb.AppendLine("dns:");
         sb.AppendLine("  enable: true");
-        sb.AppendLine("  ipv6: true");
+        sb.AppendLine("  enhanced-mode: redir-host");
+        sb.AppendLine($"  ipv6: {(enableIpv6 ? "true" : "false")}");
         sb.AppendLine("  nameserver:");
-        sb.AppendLine("    - 223.5.5.5");
-        sb.AppendLine("    - 119.29.29.29");
+        sb.AppendLine("    - https://1.1.1.1/dns-query");
+        sb.AppendLine("    - https://dns.google/dns-query");
         sb.AppendLine($"external-controller: 127.0.0.1:{LocalApiPort}");
         sb.AppendLine($"secret: \"{secret}\"");
         sb.AppendLine("listeners:");
@@ -320,7 +330,7 @@ public sealed partial class LocalMihomoService : IDisposable
         sb.AppendLine("    type: file");
         sb.AppendLine("    path: ./sub_nodes.yaml");
         sb.AppendLine("    override:");
-        sb.AppendLine("      ip-version: ipv6-prefer");
+        sb.AppendLine($"      ip-version: {ipVersionOverride}");
         sb.AppendLine("proxy-groups:");
         sb.AppendLine($"  - name: \"{TestGroupName}\"");
         sb.AppendLine("    type: select");

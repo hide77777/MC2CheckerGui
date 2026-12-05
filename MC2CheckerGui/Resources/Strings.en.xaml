@@ -7,7 +7,9 @@
 
     <!-- GroupBox Headers -->
     <sys:String x:Key="Group_Subscribe">Subscribe</sys:String>
+    <sys:String x:Key="Group_Tools">Tools</sys:String>
     <sys:String x:Key="Group_Start">Start</sys:String>
+    <sys:String x:Key="Group_Language">Language</sys:String>
     <sys:String x:Key="Group_NodeList">Node list</sys:String>
     <sys:String x:Key="Group_RouterGroups">MC2 Node Groups</sys:String>
 
@@ -24,6 +26,17 @@
     <sys:String x:Key="Label_RouterStatusInit">Not fetched</sys:String>
     <sys:String x:Key="Label_RouterApi">Router API:</sys:String>
     <sys:String x:Key="Label_Secret">Secret:</sys:String>
+	<sys:String x:Key="Time_JustNow">Just now</sys:String>
+    <sys:String x:Key="Time_MinutesAgoFmt">{0}m ago</sys:String>
+    <sys:String x:Key="Time_HoursAgoFmt">{0}h ago</sys:String>
+    <sys:String x:Key="Time_DaysAgoFmt">{0}d ago</sys:String>
+	<sys:String x:Key="Tool_NotFetched">Not fetched</sys:String>
+	<sys:String x:Key="Label_UpdateInterval">Refresh:</sys:String>
+	
+	<!-- RadioBox -->
+	<sys:String x:Key="Radio_MeasureIpv4">IPv4</sys:String>
+    <sys:String x:Key="Radio_MeasureIpv6">IPv6</sys:String>
+    <sys:String x:Key="Radio_MeasureDual">IPv4+IPv6</sys:String>
 
     <!-- Buttons -->
     <sys:String x:Key="Btn_Import">Import</sys:String>
@@ -32,11 +45,11 @@
     <sys:String x:Key="Btn_UpdateTools">Update Tools</sys:String>
     <sys:String x:Key="Btn_Start">Start</sys:String>
     <sys:String x:Key="Btn_Stop">Stop</sys:String>
-    <sys:String x:Key="Btn_Export">Export Results</sys:String>
+    <sys:String x:Key="Btn_LoadResults">Load Results</sys:String>
     <sys:String x:Key="Btn_All">All</sys:String>
     <sys:String x:Key="Btn_None">None</sys:String>
-	<sys:String x:Key="Btn_Apply">Apply</sys:String>
-	<sys:String x:Key="Btn_Clear">Clear</sys:String>
+    <sys:String x:Key="Btn_Apply">Apply</sys:String>
+    <sys:String x:Key="Btn_Clear">Clear</sys:String>
 
     <!-- Test Modes -->
     <sys:String x:Key="Mode_Ping204">Gstatics check (204)</sys:String>
@@ -52,7 +65,8 @@
 
     <!-- ToolTips -->
     <sys:String x:Key="Tip_UpdateTools">Download and update "mihomo.exe" and "yt-dlp.exe" from GitHub</sys:String>
-    <sys:String x:Key="Tip_Export">Save measurement results in CSV or TXT format</sys:String>
+    <sys:String x:Key="Tip_CloseTab">Close tab (or middle-click)</sys:String>
+    <sys:String x:Key="Tip_LoadResults">Load saved measurement results (JSON) into a new tab</sys:String>
     <sys:String x:Key="Tip_SplitterHorizontal">Drag left or right to resize</sys:String>
     <sys:String x:Key="Tip_SplitterVertical">Drag up or down to resize</sys:String>
     <sys:String x:Key="Tip_ResultFilter">Filter across all columns (space-separated for AND)</sys:String>
@@ -61,14 +75,36 @@
     <sys:String x:Key="Tip_ClearExclude">Clear exclude filter</sys:String>
     <sys:String x:Key="Tip_RouterApiUrl">Router Mihomo External Controller URL</sys:String>
     <sys:String x:Key="Tip_RouterSecret">API Secret (leave blank if none)</sys:String>
+	<sys:String x:Key="Tip_UpdateMihomo">Download and update the latest "mihomo.exe" from GitHub</sys:String>
+    <sys:String x:Key="Tip_UpdateYtDlp">Download and update the latest "yt-dlp.exe" from GitHub</sys:String>
 
     <!-- Context Menu -->
+	<sys:String x:Key="Menu_SetManual">Set to 手动模式</sys:String>
     <sys:String x:Key="Menu_SetYouTube">Set to YouTube</sys:String>
     <sys:String x:Key="Menu_SetGoogle">Set to Google</sys:String>
     <sys:String x:Key="Menu_SetAI">Set to AI</sys:String>
     <sys:String x:Key="Menu_SetGitHub">Set to GitHub</sys:String>
     <sys:String x:Key="Menu_SetChat">Set to Chat</sys:String>
-	<sys:String x:Key="Menu_SetTwitter">Set to Twitter (X)</sys:String>
+    <sys:String x:Key="Menu_SetTwitter">Set to Twitter (X)</sys:String>
+
+    <!-- Result Tabs -->
+    <sys:String x:Key="Tab_DefaultTitle">Results</sys:String>
+    <sys:String x:Key="Menu_TabClose">Close</sys:String>
+    <sys:String x:Key="Menu_TabCloseOthers">Close Other Tabs</sys:String>
+    <sys:String x:Key="Menu_TabCloseToRight">Close Tabs to the Right</sys:String>
+    <sys:String x:Key="Dlg_TabMeasuringCannotClose">Cannot close or clear a tab while a measurement is running. Please stop it first.</sys:String>
+    <sys:String x:Key="Dlg_CloseTabSaveTitle">Save Measurement Results</sys:String>
+    <sys:String x:Key="Dlg_CloseTabSavePromptFmt">Do you want to save the results in tab "{0}" before closing?</sys:String>
+    <sys:String x:Key="Dlg_SaveResultTitle">Save Measurement Results (JSON)</sys:String>
+    <sys:String x:Key="Dlg_LoadResultTitle">Load Measurement Results (JSON)</sys:String>
+    <sys:String x:Key="Dlg_JsonFilter">JSON file (*.json)|*.json</sys:String>
+    <sys:String x:Key="Dlg_InvalidResultFormat">Invalid file format. Please select a valid JSON file saved by MC2 Checker.</sys:String>
+    <sys:String x:Key="Status_ResultSavedFmt">Saved results: {0}</sys:String>
+    <sys:String x:Key="Status_ResultLoadedFmt">Loaded results: {0} ({1} rows)</sys:String>
+    <sys:String x:Key="Log_ResultSavedFmt">Saved measurement results: {0} ({1} rows)</sys:String>
+    <sys:String x:Key="Log_ResultSaveErrFmt">Save error: {0}</sys:String>
+    <sys:String x:Key="Log_ResultLoadedFmt">Loaded measurement results: {0} ({1} rows)</sys:String>
+    <sys:String x:Key="Log_ResultLoadErrFmt">Load error (invalid format): {0}</sys:String>
 
     <!-- DataGrid Columns -->
     <sys:String x:Key="Col_NodeName">Node Name</sys:String>
@@ -81,8 +117,8 @@
     <sys:String x:Key="Col_Response">Response</sys:String>
     <sys:String x:Key="Col_IPv6">IPv6</sys:String>
     <sys:String x:Key="Col_Details">Details</sys:String>
-	
-	<!-- Logs, Status & Dialogs -->
+
+    <!-- Logs, Status & Dialogs -->
     <sys:String x:Key="Status_Ready">Ready</sys:String>
     <sys:String x:Key="Status_Cancelled">Cancelled</sys:String>
     <sys:String x:Key="Status_Cancelling">Cancelling...</sys:String>
@@ -101,7 +137,8 @@
     <sys:String x:Key="Status_YtSpeedNode">[Speed] ({0}/{1}): {2}</sys:String>
     <sys:String x:Key="Status_YtRegionNode">[Region] ({0}/{1}): {2}</sys:String>
     <sys:String x:Key="Status_GoogleNode">Testing Google ({0}/{1}): {2}</sys:String>
-    <sys:String x:Key="Status_ExportedFmt">Exported results: {0}</sys:String>
+	<sys:String x:Key="Status_MihomoUpdated">mihomo.exe updated to latest</sys:String>
+    <sys:String x:Key="Status_YtDlpUpdated">yt-dlp.exe updated to latest</sys:String>
 
     <sys:String x:Key="Source_LocalYaml">Local YAML</sys:String>
     <sys:String x:Key="Source_Updated">Updated</sys:String>
@@ -131,31 +168,30 @@
     <sys:String x:Key="Log_ExecErrorFmt">Execution error: {0}</sys:String>
     <sys:String x:Key="Log_TotalTrafficMbFmt">{0} (Total data: {1:F1} MB)</sys:String>
     <sys:String x:Key="Log_TotalTrafficGbFmt">{0} (Total data: {1:F1} MB / {2:F2} GB)</sys:String>
-    <sys:String x:Key="Log_ExportedFmt">Results exported to: {0} ({1} rows)</sys:String>
-    <sys:String x:Key="Log_ExportErrorFmt">Export error: {0}</sys:String>
     <sys:String x:Key="Log_SpeedDoneFmt">Done (Avg {0:F2} MB/s / Total {1:F1} MB)</sys:String>
     <sys:String x:Key="Log_RegionDoneFmt">Done ({0})</sys:String>
     <sys:String x:Key="Log_Timeout">Timeout</sys:String>
     <sys:String x:Key="Log_GoogleProbing">Checking Google services &amp; IP...</sys:String>
+	<sys:String x:Key="Log_MihomoUpdated">Updated mihomo.exe to the latest release.</sys:String>
+    <sys:String x:Key="Log_YtDlpUpdated">Updated yt-dlp.exe to the latest release.</sys:String>
+	
     <sys:String x:Key="Detail_YtTimeout">Video download timeout / poor response</sys:String>
-
     <sys:String x:Key="Dlg_MissingSubUrl">Please enter a subscription URL.</sys:String>
     <sys:String x:Key="Dlg_NoSubLoaded">Please load a subscription first.</sys:String>
     <sys:String x:Key="Dlg_NoNodeSelected">Please select at least 1 visible node.</sys:String>
     <sys:String x:Key="Dlg_MissingTargetUrl">Please enter a target URL.</sys:String>
-    <sys:String x:Key="Dlg_NoResults">No measurement results to export.</sys:String>
     <sys:String x:Key="Dlg_SelectMihomo">Select mihomo.exe</sys:String>
     <sys:String x:Key="Dlg_SelectYtDlp">Select yt-dlp.exe</sys:String>
-    <sys:String x:Key="Dlg_ExportTitle">Export Measurement Results</sys:String>
     <sys:String x:Key="Dlg_ExeFilter">Executable (*.exe)|*.exe|All files (*.*)|*.*</sys:String>
-    <sys:String x:Key="Dlg_ExportFilter">CSV file (*.csv)|*.csv|Text file (*.txt)|*.txt</sys:String>
+	<sys:String x:Key="Dlg_ClearLogTitle">Clear Logs</sys:String>
+    <sys:String x:Key="Dlg_ClearLogConfirm">Do you want to clear all logs?</sys:String>
 
     <!-- Status Bar -->
     <sys:String x:Key="Status_Init">Please Subscribe.</sys:String>
-	<sys:String x:Key="Log_UpdatingSub">Updating subscription: {0}</sys:String>
-	<sys:String x:Key="Log_DownloadingSub">Downloading subscription: {0}</sys:String>
+    <sys:String x:Key="Log_UpdatingSub">Updating subscription: {0}</sys:String>
+    <sys:String x:Key="Log_DownloadingSub">Downloading subscription: {0}</sys:String>
 
-	<!-- Filter, Router, Telegram & Measurement Details -->
+    <!-- Filter, Router, Telegram & Measurement Details -->
     <sys:String x:Key="Label_FilterShowingFmt">Showing: {0} / {1}</sys:String>
 
     <sys:String x:Key="Status_RouterNoUrl">Router API URL empty</sys:String>
@@ -177,7 +213,7 @@
     <sys:String x:Key="Dlg_RouterAuth401">Authentication error (401). Please enter the router Secret.</sys:String>
     <sys:String x:Key="Dlg_RouterGroupNotFoundFmt">Group [{0}] does not exist on the router.</sys:String>
     <sys:String x:Key="Dlg_RouterNodeNotFoundFmt">Node not found on router or not in group [{0}].&#x0a;&#x0a;Selected: {1}&#x0a;Detail: {2}{3}</sys:String>
-    <sys:String x:Key="Dlg_RouterNodeSampleHeaderFmt">&#x0a;&#x0a;[Sample nodes in [{0}] (Total {1})]&#x0a;• </sys:String>
+    <sys:String x:Key="Dlg_RouterNodeSampleHeaderFmt">&#x0a;&#x0a;[Sample nodes in [{0}] (Total {1})]&#x0a;•</sys:String>
     <sys:String x:Key="Dlg_RouterConnErrFmt">Failed to connect or switch on router:&#x0a;{0}</sys:String>
 
     <sys:String x:Key="Tg_SetupTitle">Telegram Initial Setup</sys:String>
@@ -225,28 +261,17 @@
     <sys:String x:Key="Status_TgFetchingMsgFmt">Fetching message ({0}/{1})...</sys:String>
     <sys:String x:Key="Status_TgDownloadingFmt">Downloading (DC{0})...</sys:String>
 
-    <sys:String x:Key="Export_CsvHeader">#,Node Name,Status,Region,Average(MB/s),Peak(MB/s),Received(MB),IPv4,IPv4 Latency(ms),IPv6,IPv6 Latency(ms),Details</sys:String>
-    <sys:String x:Key="Export_TxtTitle"> MC2 Checker Measurement Report</sys:String>
-    <sys:String x:Key="Export_TxtDateFmt"> Exported  : {0}</sys:String>
-    <sys:String x:Key="Export_TxtModeFmt"> Test Mode : {0}</sys:String>
-    <sys:String x:Key="Export_TxtUrlFmt"> Target URL: {0}</sys:String>
-    <sys:String x:Key="Export_TxtSummaryFmt"> Summary   : {0}</sys:String>
-    <sys:String x:Key="Export_TxtCountFmt"> Total Rows: {0}</sys:String>
-    <sys:String x:Key="Export_TxtAvgLabel">Avg</sys:String>
-    <sys:String x:Key="Export_TxtPeakLabel">Peak</sys:String>
-    <sys:String x:Key="Export_TxtRecvLabel">Recv</sys:String>
-	
-	<!-- Twitter Speed Test -->
+    <!-- Twitter Speed Test -->
     <sys:String x:Key="Status_TwitterNode">Testing Twitter ({0}/{1}): {2}</sys:String>
     <sys:String x:Key="Log_TwitterProbing">Testing X site, image &amp; video CDN...</sys:String>
-    <sys:String x:Key="Row_TwitterImg">  └ Image (pbs.twimg.com)</sys:String>
-    <sys:String x:Key="Row_TwitterVid">  └ Video (video.twimg.com)</sys:String>
+    <sys:String x:Key="Row_TwitterImg">└ Image (pbs.twimg.com)</sys:String>
+    <sys:String x:Key="Row_TwitterVid">└ Video (video.twimg.com)</sys:String>
     <sys:String x:Key="Detail_TwSiteOkFmt">[Site] x.com (HTTP {0}) / TTFB {1:F0}ms</sys:String>
     <sys:String x:Key="Detail_TwSiteNgFmt">[Site] HTTP {0} / Restricted</sys:String>
     <sys:String x:Key="Detail_TwImgOkFmt">[Image] 3-conn / TTFB {0:F0}ms / DL {1:F2}s</sys:String>
     <sys:String x:Key="Detail_TwVidOkFmt">[Video] 3-conn / TTFB {0:F0}ms / DL {1:F2}s</sys:String>
-	
-	<!-- Real-time Status & yt-dlp Stages -->
+
+    <!-- Real-time Status & yt-dlp Stages -->
     <sys:String x:Key="Status_Measuring">Testing...</sys:String>
     <sys:String x:Key="Status_Waiting">Waiting</sys:String>
     <sys:String x:Key="Stage_YtDlpStarting">Starting yt-dlp...</sys:String>
@@ -266,5 +291,5 @@
     <sys:String x:Key="Stage_TwMeasuringVid">Measuring video CDN...</sys:String>
     <sys:String x:Key="Stage_TgConnecting">Connecting to Telegram...</sys:String>
     <sys:String x:Key="Stage_GoogleMeasuring">Measuring Google CDN...</sys:String>
-	
+
 </ResourceDictionary>

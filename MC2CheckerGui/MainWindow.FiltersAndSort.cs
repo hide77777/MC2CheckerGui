@@ -14,6 +14,9 @@ namespace MC2CheckerGui;
 /// <summary>ノード選択・結果フィルタリング・3段階循環ソートの UI イベント処理。</summary>
 public partial class MainWindow
 {
+    private DataGridColumn? _currentSortColumn;
+    private ListSortDirection? _currentSortDirection;
+
     private void BtnSelectAll_Click(object sender, RoutedEventArgs e)
         => SetAllVisibleNodesSelected(true);
 
@@ -26,6 +29,8 @@ public partial class MainWindow
         foreach (var node in GetVisibleNodes()) node.IsSelected = selected;
         _suppressSelectionUpdate = false;
         UpdateSelectedCount();
+        SyncActiveProfileSelectedNodes();
+        SyncAllResultsFromNodeList();
     }
 
     private void BtnSelectRegion_Click(object sender, RoutedEventArgs e)
@@ -47,6 +52,8 @@ public partial class MainWindow
         for (int i = 0; i < matched.Count; i++) matched[i].IsSelected = nextState;
         _suppressSelectionUpdate = false;
         UpdateSelectedCount();
+        SyncActiveProfileSelectedNodes();
+        SyncAllResultsFromNodeList();
     }
 
     private bool FilterNodeItem(object obj)
@@ -63,7 +70,7 @@ public partial class MainWindow
         var exc = TxtResultExclude?.Text;
         if (string.IsNullOrWhiteSpace(inc) && string.IsNullOrWhiteSpace(exc)) return true;
 
-        return KeywordFilter.MatchesResultGroup(_results, res.Index, inc, exc);
+        return KeywordFilter.MatchesResultGroup(ActiveResults, res.Index, inc, exc);
     }
 
     private void BtnClearNodeFilter_Click(object sender, RoutedEventArgs e) { TxtNodeFilter.Text = ""; TxtNodeFilter.Focus(); }
@@ -85,13 +92,36 @@ public partial class MainWindow
 
     private void BtnClearResults_Click(object sender, RoutedEventArgs e)
     {
-        _results.Clear();
+        if (_activeResultTab == null) return;
+        if (ReferenceEquals(_activeResultTab, _runningTab))
+        {
+            WindowCenteredDialog.Show(this, LocalizationService.Get("Dlg_TabMeasuringCannotClose"), "Info",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        ActiveResults.Clear();
+        _activeResultTab.Summary = "";
+        _activeResultTab.IsSaved = true;
         LblSummary.Content = "";
         LblResultFilterCount.Text = "";
-        UpdateExportButtonState();
+        SaveTabsSession();
     }
 
-    private void BtnClearLog_Click(object sender, RoutedEventArgs e) => TxtLog.Clear();
+    private void BtnClearLog_Click(object sender, RoutedEventArgs e)
+    {
+        var answer = WindowCenteredDialog.Show(
+            this,
+            LocalizationService.Get("Dlg_ClearLogConfirm"),
+            LocalizationService.Get("Dlg_ClearLogTitle"),
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+
+        if (answer != MessageBoxResult.Yes) return;
+
+        TxtLog.Clear();
+        SettingsService.DeleteAllLogFiles();
+    }
 
     private void UpdateResultFilterCount()
     {
@@ -102,7 +132,7 @@ public partial class MainWindow
             return;
         }
         int visibleCount = _resultsView.Cast<object>().Count();
-        LblResultFilterCount.Text = LocalizationService.Format("Label_FilterShowingFmt", visibleCount, _results.Count);
+        LblResultFilterCount.Text = LocalizationService.Format("Label_FilterShowingFmt", visibleCount, ActiveResults.Count);
     }
 
     private void GridResults_Sorting(object sender, DataGridSortingEventArgs e)
@@ -118,22 +148,42 @@ public partial class MainWindow
             _ => ListSortDirection.Descending
         };
 
+        _currentSortColumn = nextDirection.HasValue ? e.Column : null;
+        _currentSortDirection = nextDirection;
+
         UpdateSortHeaderIndicators(grid, e.Column, nextDirection);
+        e.Column.SortDirection = nextDirection;
+        ReapplyCurrentSort();
+    }
 
-        if (_resultsView is ListCollectionView view)
+    /// <summary>タブ切替後やソート変更時に、現在選択中のソート条件をアクティブタブへ再適用する。</summary>
+    private void ReapplyCurrentSort()
+    {
+        if (_resultsView is not ListCollectionView view) return;
+
+        view.SortDescriptions.Clear();
+        if (_currentSortColumn != null &&
+            _currentSortDirection.HasValue &&
+            !string.IsNullOrEmpty(_currentSortColumn.SortMemberPath))
         {
-            e.Column.SortDirection = nextDirection;
-            view.SortDescriptions.Clear();
+            _currentSortColumn.SortDirection = _currentSortDirection;
+            view.CustomSort = new ResultComparer(_currentSortColumn.SortMemberPath, _currentSortDirection.Value, ActiveResults);
+        }
+        else
+        {
+            view.CustomSort = null;
+            view.Refresh();
+        }
+    }
 
-            if (nextDirection.HasValue && !string.IsNullOrEmpty(e.Column.SortMemberPath))
-            {
-                view.CustomSort = new ResultComparer(e.Column.SortMemberPath, nextDirection.Value, _results);
-            }
-            else
-            {
-                view.CustomSort = null;
-                view.Refresh();
-            }
+    /// <summary>測定完了時にアクティブタブがソート中であれば、新しい値で並び順を更新する。</summary>
+    private void RefreshSortIfNeeded(ResultTabItem targetTab)
+    {
+        if (!ReferenceEquals(targetTab, _activeResultTab)) return;
+        if (_resultsView is ListCollectionView { CustomSort: ResultComparer comparer } view)
+        {
+            comparer.RebuildCache();
+            view.Refresh();
         }
     }
 

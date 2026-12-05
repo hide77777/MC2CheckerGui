@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using MC2CheckerGui.Helpers;
 using MC2CheckerGui.Models;
 using MC2CheckerGui.Services;
 
@@ -97,7 +98,7 @@ public partial class MainWindow
             var phone = tbPhone.Text.Trim();
             if (string.IsNullOrEmpty(id) || string.IsNullOrEmpty(hash) || string.IsNullOrEmpty(phone))
             {
-                MessageBox.Show(win, LocalizationService.Get("Tg_FillAllFields"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
+                WindowCenteredDialog.Show(win, LocalizationService.Get("Tg_FillAllFields"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             result = new TelegramConfig(id, hash, phone);
@@ -151,20 +152,20 @@ public partial class MainWindow
         if (sender is not MenuItem { Tag: string groupName } menuItem) return;
         if (GridResults.SelectedItem is not MeasureResult selectedResult)
         {
-            MessageBox.Show(LocalizationService.Get("Dlg_SelectRowRightClick"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
+            WindowCenteredDialog.Show(this, LocalizationService.Get("Dlg_SelectRowRightClick"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
         var baseUrl = TxtRouterApiUrl.Text.Trim().TrimEnd('/');
         if (string.IsNullOrEmpty(baseUrl))
         {
-            MessageBox.Show(LocalizationService.Get("Dlg_MissingRouterUrl"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
+            WindowCenteredDialog.Show(this, LocalizationService.Get("Dlg_MissingRouterUrl"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
         var parentRow = selectedResult.SubOrder == 0
             ? selectedResult
-            : (_results.FirstOrDefault(r => r.Index == selectedResult.Index && r.SubOrder == 0) ?? selectedResult);
+            : (ActiveResults.FirstOrDefault(r => r.Index == selectedResult.Index && r.SubOrder == 0) ?? selectedResult);
         var label = menuItem.Header?.ToString() ?? groupName;
 
         try
@@ -173,12 +174,12 @@ public partial class MainWindow
 
             if (res.StatusCode == HttpStatusCode.Unauthorized)
             {
-                MessageBox.Show(LocalizationService.Get("Dlg_RouterAuth401"), "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);
+                WindowCenteredDialog.Show(this, LocalizationService.Get("Dlg_RouterAuth401"), "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             if (res.StatusCode == HttpStatusCode.NotFound)
             {
-                MessageBox.Show(LocalizationService.Format("Dlg_RouterGroupNotFoundFmt", groupName), "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);
+                WindowCenteredDialog.Show(this, LocalizationService.Format("Dlg_RouterGroupNotFoundFmt", groupName), "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
             if (res.StatusCode == HttpStatusCode.BadRequest)
@@ -186,7 +187,7 @@ public partial class MainWindow
                 var sampleHint = res.GroupNodes.Count > 0
                     ? LocalizationService.Format("Dlg_RouterNodeSampleHeaderFmt", groupName, res.GroupNodes.Count) + string.Join("\n• ", res.GroupNodes.Take(5))
                     : "";
-                MessageBox.Show(LocalizationService.Format("Dlg_RouterNodeNotFoundFmt", groupName, parentRow.Node, res.ErrorBody, sampleHint),
+                WindowCenteredDialog.Show(this, LocalizationService.Format("Dlg_RouterNodeNotFoundFmt", groupName, parentRow.Node, res.ErrorBody, sampleHint),
                     "Warning", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
@@ -212,7 +213,7 @@ public partial class MainWindow
         catch (Exception ex)
         {
             AppendLog(LocalizationService.Format("Log_RouterAssignErrFmt", groupName, ex.Message));
-            MessageBox.Show(LocalizationService.Format("Dlg_RouterConnErrFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            WindowCenteredDialog.Show(this, LocalizationService.Format("Dlg_RouterConnErrFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

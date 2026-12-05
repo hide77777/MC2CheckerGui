@@ -1,4 +1,8 @@
-﻿using System;
+﻿using MC2CheckerGui.Helpers;
+using MC2CheckerGui.Models;
+using MC2CheckerGui.Services;
+using MC2CheckerGui.Services.Measurement;
+using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -9,11 +13,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
-using MC2CheckerGui.Helpers;
-using MC2CheckerGui.Models;
-using MC2CheckerGui.Services;
-using MC2CheckerGui.Services.Measurement;
 
 namespace MC2CheckerGui;
 
@@ -31,7 +32,7 @@ public partial class MainWindow
                 await ActivateProfileAsync(_activeProfile, forceUpdate: false);
                 return;
             }
-            MessageBox.Show(LocalizationService.Get("Dlg_MissingSubUrl"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
+            WindowCenteredDialog.Show(this,LocalizationService.Get("Dlg_MissingSubUrl"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -58,7 +59,7 @@ public partial class MainWindow
     {
         if (_profiles.Count == 0)
         {
-            MessageBox.Show(LocalizationService.Get("Dlg_MissingSubUrl"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
+            WindowCenteredDialog.Show(this,LocalizationService.Get("Dlg_MissingSubUrl"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -81,7 +82,7 @@ public partial class MainWindow
         {
             LblStatus.Content = LocalizationService.Get("Status_LoadError");
             AppendLog(LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message));
-            MessageBox.Show(LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            WindowCenteredDialog.Show(this,LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -129,7 +130,7 @@ public partial class MainWindow
         {
             LblStatus.Content = LocalizationService.Get("Status_LoadError");
             AppendLog(LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message));
-            MessageBox.Show(LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            WindowCenteredDialog.Show(this,LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -185,7 +186,7 @@ public partial class MainWindow
             _mihomo.Stop();
             LblStatus.Content = LocalizationService.Get("Status_LoadError");
             AppendLog(LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message));
-            MessageBox.Show(LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            WindowCenteredDialog.Show(this,LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -225,8 +226,6 @@ public partial class MainWindow
     {
         foreach (var old in _nodes) old.PropertyChanged -= NodeItem_PropertyChanged;
         _nodes.Clear();
-        _results.Clear();
-        LblSummary.Content = "";
         UpdateSelectedCount();
 
         var mihomoPath = ToolDownloadService.ResolveExecutablePath(TxtMihomoPath.Text.Trim());
@@ -238,15 +237,18 @@ public partial class MainWindow
                 l => Dispatcher.InvokeAsync(() => AppendLog(l)).Task,
                 CancellationToken.None);
             TxtMihomoPath.Text = mihomoPath;
+            RefreshToolsUpdatedDisplay();
         }
 
         var cachedYamlPath = SettingsService.GetCachedYamlPath(profile.Url);
         byte[] subBytes = await File.ReadAllBytesAsync(cachedYamlPath);
         if (loadedFromCache)
         {
+            var lastWrite = File.GetLastWriteTime(cachedYamlPath);
+            if (!profile.LastUpdated.HasValue) profile.LastUpdated = lastWrite;
             LblStatus.Content = LocalizationService.Get("Status_LoadingLocalYaml");
             AppendLog(LocalizationService.Format("Log_LocalYamlLoaded",
-                profile.Name, subBytes.Length / 1024.0, $"{File.GetLastWriteTime(cachedYamlPath):yyyy-MM-dd HH:mm:ss}"));
+                profile.Name, subBytes.Length / 1024.0, $"{lastWrite:yyyy-MM-dd HH:mm:ss}"));
         }
 
         LblStatus.Content = LocalizationService.Get("Status_StartingMihomo");
@@ -266,13 +268,21 @@ public partial class MainWindow
             builtNodes.Add(new NodeItem(builtNodes.Count + 1, name, isSelected: true));
         }
 
+        var savedSet = profile.SelectedNodes != null
+            ? new System.Collections.Generic.HashSet<string>(profile.SelectedNodes, StringComparer.Ordinal)
+            : null;
+
         _suppressSelectionUpdate = true;
+        foreach (var n in _nodes) n.PropertyChanged -= NodeItem_PropertyChanged;
+        _nodes.Clear();
         foreach (var item in builtNodes)
         {
+            item.IsSelected = savedSet == null || savedSet.Contains(item.Name);
             item.PropertyChanged += NodeItem_PropertyChanged;
             _nodes.Add(item);
         }
         _suppressSelectionUpdate = false;
+        SyncActiveProfileSelectedNodes();
         _nodesView?.Refresh();
 
         var sourceLabel = LocalizationService.Get(loadedFromCache ? "Source_LocalYaml" : (isUpdate ? "Source_Updated" : "Source_Downloaded"));
@@ -284,14 +294,14 @@ public partial class MainWindow
     {
         if (!_mihomo.IsRunning)
         {
-            MessageBox.Show(LocalizationService.Get("Dlg_NoSubLoaded"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
+            WindowCenteredDialog.Show(this,LocalizationService.Get("Dlg_NoSubLoaded"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
         var targetNodes = GetVisibleNodes().Where(n => n.IsSelected).Select(n => (n.Index, n.Name)).ToList();
         if (targetNodes.Count == 0)
         {
-            MessageBox.Show(LocalizationService.Get("Dlg_NoNodeSelected"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
+            WindowCenteredDialog.Show(this,LocalizationService.Get("Dlg_NoNodeSelected"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -302,12 +312,15 @@ public partial class MainWindow
 
         if (mode is "YT_BOTH" or "GITHUB" or "CLOUDFLARE" or "CUSTOM_URL" && string.IsNullOrEmpty(targetUrl))
         {
-            MessageBox.Show(LocalizationService.Get("Dlg_MissingTargetUrl"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
+            WindowCenteredDialog.Show(this,LocalizationService.Get("Dlg_MissingTargetUrl"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
-        _results.Clear();
+        var runTab = PrepareTabForNewMeasurement(mode, modeLabel, targetUrl);
+        _runningTab = runTab;
+
         SetRunningState(true);
+        _pauseEvent.Set();
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
 
@@ -316,7 +329,7 @@ public partial class MainWindow
             string? ytdlpPath = null;
             if (mode == "YT_BOTH")
             {
-                ytdlpPath = ToolDownloadService.ResolveExecutablePath(TxtYtDlpPath.Text.Trim());
+                ytdlpPath = ToolDownloadService.ResolveYtDlpExecutablePath(TxtYtDlpPath.Text.Trim());
                 if (ytdlpPath == null)
                 {
                     AppendLog(LocalizationService.Get("Log_AutoDownloadYtDlp"));
@@ -325,6 +338,7 @@ public partial class MainWindow
                         l => Dispatcher.InvokeAsync(() => AppendLog(l)).Task,
                         ct);
                     TxtYtDlpPath.Text = ytdlpPath;
+                    RefreshToolsUpdatedDisplay();
                 }
             }
 
@@ -333,16 +347,16 @@ public partial class MainWindow
 
             if (mode is "YT_REGION" or "GEMINI" or "PING_204")
             {
-                await RunParallelChecksAsync(api, mode, modeLabel, targetNodes, ct);
+                await RunParallelChecksAsync(api, runTab, mode, modeLabel, targetNodes, ct);
                 return;
             }
 
-            await RunSpeedTestsAsync(api, mode, modeLabel, targetUrl, ytdlpPath, targetNodes, ct);
+            await RunSpeedTestsAsync(api, runTab, mode, modeLabel, targetUrl, ytdlpPath, targetNodes, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             LblStatus.Content = LocalizationService.Get("Status_Cancelled");
-            AppendLog(FormatCompletionLog(LocalizationService.Get("Log_CancelledByUser")));
+            AppendLog(FormatCompletionLog(LocalizationService.Get("Log_CancelledByUser"), runTab.Results));
         }
         catch (Exception ex)
         {
@@ -351,6 +365,8 @@ public partial class MainWindow
         }
         finally
         {
+            _runningTab = null;
+            SaveTabsSession();
             _cts?.Dispose();
             _cts = null;
             SetRunningState(false);
@@ -358,7 +374,13 @@ public partial class MainWindow
         }
     }
 
-    private async Task RunParallelChecksAsync(HttpClient api, string mode, string modeLabel, List<(int Index, string Name)> targetNodes, CancellationToken ct)
+    private async Task RunParallelChecksAsync(
+        HttpClient api,
+        ResultTabItem runTab,
+        string mode,
+        string modeLabel,
+        List<(int Index, string Name)> targetNodes,
+        CancellationToken ct)
     {
         const int concurrency = LocalMihomoService.RegionCheckConcurrency;
         AppendLog(LocalizationService.Format("Log_ParallelRunningFmt", concurrency, modeLabel));
@@ -375,11 +397,13 @@ public partial class MainWindow
         {
             var tasks = targetNodes.Select(async item =>
             {
+                await Task.Run(() => _pauseEvent.Wait(ct), ct);
                 await sem.WaitAsync(ct);
                 if (!slotQueue.TryDequeue(out int slot)) slot = 0;
 
                 try
                 {
+                    await Task.Run(() => _pauseEvent.Wait(ct), ct);
                     ct.ThrowIfCancellationRequested();
                     string groupName = $"{LocalMihomoService.TestGroupName}_{slot}";
                     if (!await LocalMihomoService.SwitchNodeAsync(api, groupName, item.Name, ct))
@@ -393,16 +417,16 @@ public partial class MainWindow
 
                     if (mode == "PING_204")
                     {
-                        var ping = await NetworkProbeService.CheckNodeDualStackAsync(client, ct);
+                        var ping = await CheckNodeByIpModeAsync(client, ct);
                         await Dispatcher.InvokeAsync(() =>
                         {
                             if (ping.Status == "OK") okCount++; else deadCount++;
                             int done = Interlocked.Increment(ref completed);
                             LblStatus.Content = LocalizationService.Format("Status_ParallelPing", done, targetNodes.Count);
-                            _results.Add(new MeasureResult(item.Index, item.Name, ping.Status, "-", ping.Ipv4, ping.Ipv4Ms, ping.Ipv6, ping.Ipv6Ms, null, null, ping.TotalMb > 0 ? ping.TotalMb : null, ping.Detail));
-                            var ipTag = ping.Status == "DEAD" ? "" : $" [v4:{ping.Ipv4} / v6:{ping.Ipv6}]";
+                            runTab.Results.Add(new MeasureResult(item.Index, item.Name, ping.Status, "-", ping.Ipv4, ping.Ipv4Ms, ping.Ipv6, ping.Ipv6Ms, null, null, ping.TotalMb > 0 ? ping.TotalMb : null, ping.Detail));
+                            var ipTag = ping.Status == "DEAD" ? "" : FormatIpLogTag(ping.Ipv4, ping.Ipv6);
                             AppendLog($"[{done}/{targetNodes.Count}] {item.Name} -> [{ping.Status}]{ipTag} {ping.Detail}");
-                            LblSummary.Content = LocalizationService.Format("Summary_PingFmt", okCount, deadCount);
+                            UpdateTabSummary(runTab, LocalizationService.Format("Summary_PingFmt", okCount, deadCount));
                         });
                     }
                     else
@@ -410,7 +434,7 @@ public partial class MainWindow
                         var probeTask = mode == "YT_REGION"
                             ? NetworkProbeService.CheckYouTubeRegionAsync(client, DefaultYtRegionUrl, ct)
                             : NetworkProbeService.CheckGeminiUnlockAsync(client, DefaultGeminiUrl, ct);
-                        var dualTask = NetworkProbeService.CheckNodeDualStackAsync(client, ct);
+                        var dualTask = CheckNodeByIpModeAsync(client, ct);
                         await Task.WhenAll(probeTask, dualTask);
 
                         var probe = probeTask.Result;
@@ -425,10 +449,10 @@ public partial class MainWindow
 
                             int done = Interlocked.Increment(ref completed);
                             LblStatus.Content = LocalizationService.Format("Status_ParallelCheck", done, targetNodes.Count);
-                            _results.Add(new MeasureResult(item.Index, item.Name, probe.Status, probe.Item2, dual.Ipv4, dual.Ipv4Ms, dual.Ipv6, dual.Ipv6Ms, null, null, totalMb > 0 ? totalMb : null, probe.Detail));
+                            runTab.Results.Add(new MeasureResult(item.Index, item.Name, probe.Status, probe.Item2, dual.Ipv4, dual.Ipv4Ms, dual.Ipv6, dual.Ipv6Ms, null, null, totalMb > 0 ? totalMb : null, probe.Detail));
                             var ipTag = probe.Status == "DEAD" ? "" : $" [v4:{dual.Ipv4} / v6:{dual.Ipv6}]";
                             AppendLog($"[{done}/{targetNodes.Count}] {item.Name} -> [{probe.Status}]{ipTag} {probe.Detail}");
-                            LblSummary.Content = LocalizationService.Format(mode == "YT_REGION" ? "Summary_RegionFmt" : "Summary_GeminiFmt", okCount, ngOrCnCount, deadCount);
+                            UpdateTabSummary(runTab, LocalizationService.Format(mode == "YT_REGION" ? "Summary_RegionFmt" : "Summary_GeminiFmt", okCount, ngOrCnCount, deadCount));
                         });
                     }
                 }
@@ -447,11 +471,12 @@ public partial class MainWindow
         }
 
         LblStatus.Content = LocalizationService.Get("Status_Ready");
-        AppendLog(FormatCompletionLog(LocalizationService.Format("Log_ParallelDoneFmt", targetNodes.Count)));
+        AppendLog(FormatCompletionLog(LocalizationService.Format("Log_ParallelDoneFmt", targetNodes.Count), runTab.Results));
     }
 
     private async Task RunSpeedTestsAsync(
         HttpClient api,
+        ResultTabItem runTab,
         string mode,
         string modeLabel,
         string targetUrl,
@@ -471,6 +496,7 @@ public partial class MainWindow
 
         for (int i = 0; i < targetNodes.Count; i++)
         {
+            await Task.Run(() => _pauseEvent.Wait(ct), ct);
             ct.ThrowIfCancellationRequested();
             var (nodeIndex, node) = targetNodes[i];
             LblStatus.Content = LocalizationService.Format("Status_TestingNode", i + 1, targetNodes.Count, node);
@@ -530,8 +556,8 @@ public partial class MainWindow
 
                             string initStage = LocalizationService.Get("Stage_YtDlpStarting");
                             var row = new MeasureResult(nodeIndex, node, statusMeasuring, "-", "-", null, "-", null, null, null, null, initStage);
-                            _results.Add(row);
-                            GridResults.ScrollIntoView(row);
+                            runTab.Results.Add(row);
+                            if (ReferenceEquals(_activeResultTab, runTab)) GridResults.ScrollIntoView(row);
                             SetTimerTarget(row, initStage);
 
                             var spd = await SpeedTestService.MeasureYtDlpBurstAsync(
@@ -563,7 +589,8 @@ public partial class MainWindow
                                 row.AvgSpeed = row.PeakSpeed = row.TotalMb = null;
                                 row.Detail = LocalizationService.Get("Detail_YtTimeout");
                                 AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [DEAD] {row.Detail}");
-                                LblSummary.Content = LocalizationService.Format("Summary_YtBothFmt", okCount, ngOrCnCount, deadCount, speedOkCount);
+                                UpdateTabSummary(runTab, LocalizationService.Format("Summary_YtBothFmt", okCount, ngOrCnCount, deadCount, speedOkCount));
+                                RefreshSortIfNeeded(runTab);
                                 break;
                             }
 
@@ -598,7 +625,8 @@ public partial class MainWindow
 
                             var ipTag = reg.Status == "DEAD" ? "" : $" [v4:{dual.Ipv4} / v6:{dual.Ipv6}]";
                             AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [{reg.Status}]{ipTag} Avg {spd.AvgMbs:F2} MB/s | Peak {spd.PeakMbs:F2} MB/s ({row.Detail})");
-                            LblSummary.Content = LocalizationService.Format("Summary_YtBothFmt", okCount, ngOrCnCount, deadCount, speedOkCount);
+                            UpdateTabSummary(runTab, LocalizationService.Format("Summary_YtBothFmt", okCount, ngOrCnCount, deadCount, speedOkCount));
+                            RefreshSortIfNeeded(runTab);
                             break;
                         }
 
@@ -611,8 +639,8 @@ public partial class MainWindow
 
                             string initStage = LocalizationService.Get("Stage_DirectDownloading");
                             var row = new MeasureResult(nodeIndex, node, statusMeasuring, "-", "-", null, "-", null, null, null, null, initStage);
-                            _results.Add(row);
-                            GridResults.ScrollIntoView(row);
+                            runTab.Results.Add(row);
+                            if (ReferenceEquals(_activeResultTab, runTab)) GridResults.ScrollIntoView(row);
                             SetTimerTarget(row, initStage);
 
                             long directStartTs = Stopwatch.GetTimestamp();
@@ -655,7 +683,8 @@ public partial class MainWindow
                                 row.Detail = spd.ErrorDetail;
                                 AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [DEAD] {spd.ErrorDetail}");
                             }
-                            LblSummary.Content = LocalizationService.Format("Summary_SpeedFmt", speedOkCount, deadCount);
+                            UpdateTabSummary(runTab, LocalizationService.Format("Summary_SpeedFmt", speedOkCount, deadCount));
+                            RefreshSortIfNeeded(runTab);
                             break;
                         }
 
@@ -670,10 +699,10 @@ public partial class MainWindow
                             var imgRow = new MeasureResult(nodeIndex, LocalizationService.Get("Row_TwitterImg"), statusWaiting, "-", "-", null, "-", null, null, null, null, "-", SubOrder: 1);
                             var vidRow = new MeasureResult(nodeIndex, LocalizationService.Get("Row_TwitterVid"), statusWaiting, "-", "-", null, "-", null, null, null, null, "-", SubOrder: 2);
 
-                            _results.Add(siteRow);
-                            _results.Add(imgRow);
-                            _results.Add(vidRow);
-                            GridResults.ScrollIntoView(vidRow);
+                            runTab.Results.Add(siteRow);
+                            runTab.Results.Add(imgRow);
+                            runTab.Results.Add(vidRow);
+                            if (ReferenceEquals(_activeResultTab, runTab)) GridResults.ScrollIntoView(vidRow);
                             SetTimerTarget(siteRow, twStage);
 
                             UpdateLogSuffix(logPos, LocalizationService.Get("Log_TwitterProbing"));
@@ -717,7 +746,8 @@ public partial class MainWindow
                             ApplyTwitterTierFinal(vidRow, vid, updateIp: true);
 
                             AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [Site:{(site.Ok ? "OK" : "DEAD")} {site.AvgMbs:F2}MB/s | Img:{(img.Ok ? "OK" : "DEAD")} {img.AvgMbs:F2}MB/s | Vid:{(vid.Ok ? "OK" : "DEAD")} {vid.AvgMbs:F2}MB/s]");
-                            LblSummary.Content = LocalizationService.Format("Summary_SpeedFmt", speedOkCount, deadCount);
+                            UpdateTabSummary(runTab, LocalizationService.Format("Summary_SpeedFmt", speedOkCount, deadCount));
+                            RefreshSortIfNeeded(runTab);
                             break;
                         }
 
@@ -728,8 +758,8 @@ public partial class MainWindow
 
                             string tgStage = LocalizationService.Get("Stage_TgConnecting");
                             var row = new MeasureResult(nodeIndex, node, statusMeasuring, "-", "-", null, "-", null, null, null, null, tgStage);
-                            _results.Add(row);
-                            GridResults.ScrollIntoView(row);
+                            runTab.Results.Add(row);
+                            if (ReferenceEquals(_activeResultTab, runTab)) GridResults.ScrollIntoView(row);
                             SetTimerTarget(row, tgStage);
 
                             var tg = await TelegramSpeedService.MeasureMediaAsync(
@@ -765,7 +795,8 @@ public partial class MainWindow
                                 row.Detail = tg.ErrorDetail;
                                 AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [DEAD] {tg.ErrorDetail}");
                             }
-                            LblSummary.Content = LocalizationService.Format("Summary_SpeedFmt", speedOkCount, deadCount);
+                            UpdateTabSummary(runTab, LocalizationService.Format("Summary_SpeedFmt", speedOkCount, deadCount));
+                            RefreshSortIfNeeded(runTab);
                             break;
                         }
 
@@ -777,8 +808,8 @@ public partial class MainWindow
 
                             string gStage = LocalizationService.Get("Stage_GoogleMeasuring");
                             var row = new MeasureResult(nodeIndex, node, statusMeasuring, "-", "-", null, "-", null, null, null, null, gStage);
-                            _results.Add(row);
-                            GridResults.ScrollIntoView(row);
+                            runTab.Results.Add(row);
+                            if (ReferenceEquals(_activeResultTab, runTab)) GridResults.ScrollIntoView(row);
                             SetTimerTarget(row, gStage);
 
                             UpdateLogSuffix(logPos, LocalizationService.Get("Log_GoogleProbing"));
@@ -813,7 +844,8 @@ public partial class MainWindow
                                 row.Detail = gSpeed.Detail;
                                 AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [OK] [v4:{dual.Ipv4} / v6:{dual.Ipv6}] Avg {gSpeed.AvgMbs:F2} MB/s | Peak {gSpeed.PeakMbs:F2} MB/s ({gSpeed.Detail})");
                             }
-                            LblSummary.Content = LocalizationService.Format("Summary_SpeedFmt", speedOkCount, deadCount);
+                            UpdateTabSummary(runTab, LocalizationService.Format("Summary_SpeedFmt", speedOkCount, deadCount));
+                            RefreshSortIfNeeded(runTab);
                             break;
                         }
                 }
@@ -826,13 +858,44 @@ public partial class MainWindow
         }
 
         LblStatus.Content = LocalizationService.Get("Status_Ready");
-        AppendLog(FormatCompletionLog(LocalizationService.Get("Log_AllTestsDone")));
+        AppendLog(FormatCompletionLog(LocalizationService.Get("Log_AllTestsDone"), runTab.Results));
     }
+
+    private static async Task<(string Status, double? Ipv4Ms, double? Ipv6Ms, double TotalMb, string Detail, string Ipv4, string Ipv6)>
+        CheckNodeByIpModeAsync(HttpClient checkClient, CancellationToken ct)
+    {
+        var d = await NetworkProbeService.CheckNodeDualStackAsync(checkClient, ct);
+        string ipMode = SettingsService.MeasureIpMode;
+
+        if (ipMode == "IPV4")
+        {
+            bool ok = d.Ipv4 != "-";
+            return (ok ? "OK" : "DEAD", d.Ipv4Ms, null, d.TotalMb,
+                ok ? $"IPv4: {d.Ipv4Ms:F0}ms" : LocalizationService.Get("Detail_ConnTimeout"),
+                d.Ipv4, "-");
+        }
+        if (ipMode == "IPV6")
+        {
+            bool ok = d.Ipv6 != "-";
+            return (ok ? "OK" : "DEAD", null, d.Ipv6Ms, d.TotalMb,
+                ok ? $"IPv6: {d.Ipv6Ms:F0}ms" : LocalizationService.Get("Detail_ConnTimeout"),
+                "-", d.Ipv6);
+        }
+        return d;
+    }
+
+    private static string FormatIpLogTag(string ipv4, string ipv6)
+        => SettingsService.MeasureIpMode switch
+        {
+            "IPV4" => $" [v4:{ipv4}]",
+            "IPV6" => $" [v6:{ipv6}]",
+            _ => $" [v4:{ipv4} / v6:{ipv6}]"
+        };
 
     private async Task<(string Status, double? Ipv4Ms, double? Ipv6Ms, double TotalMb, string Detail, string Ipv4, string Ipv6)>
         UpdateDualStackAsync(HttpClient checkClient, MeasureResult row, CancellationToken ct)
     {
-        var d = await NetworkProbeService.CheckNodeDualStackAsync(checkClient, ct);
+        var d = await CheckNodeByIpModeAsync(checkClient, ct);
         await Dispatcher.InvokeAsync(() =>
         {
             row.Ipv4 = d.Ipv4;
@@ -864,5 +927,13 @@ public partial class MainWindow
         row.PeakSpeed = metric.Ok && metric.PeakMbs > 0 ? metric.PeakMbs : null;
         row.TotalMb = metric.Ok && metric.TotalMb > 0 ? metric.TotalMb : null;
         row.Detail = metric.Detail;
+    }
+    private void RefreshSortCacheIfNeeded()
+    {
+        if (_resultsView is ListCollectionView { CustomSort: ResultComparer comparer } view)
+        {
+            comparer.RebuildCache();
+            view.Refresh();
+        }
     }
 }

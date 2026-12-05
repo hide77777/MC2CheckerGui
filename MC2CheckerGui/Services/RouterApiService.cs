@@ -15,7 +15,7 @@ namespace MC2CheckerGui.Services;
 public static class RouterApiService
 {
     private static readonly string[] TargetGroupOrder =
-        ["总模式", "YouTube", "Google", "AI", "GitHub", "Chat", "Twitter(X)"];
+        ["手动切换", "YouTube", "Google", "AI", "GitHub", "Chat", "Twitter(X)"];
 
     private static readonly HttpClient SharedClient = new(new SocketsHttpHandler
     {
@@ -109,10 +109,7 @@ public static class RouterApiService
 
                 if (groupNodes.Count > 0)
                 {
-                    targetNode = groupNodes.FirstOrDefault(n => string.Equals(n, rawNode, StringComparison.Ordinal))
-                        ?? groupNodes.FirstOrDefault(n => n.EndsWith(rawNode, StringComparison.Ordinal))
-                        ?? groupNodes.FirstOrDefault(n => n.Contains(rawNode, StringComparison.OrdinalIgnoreCase))
-                        ?? rawNode;
+                    targetNode = ResolveBestMatchingNode(groupNodes, rawNode);
                 }
             }
         }
@@ -130,6 +127,9 @@ public static class RouterApiService
         }
 
         putResp.EnsureSuccessStatusCode();
+        if (IsManualGroupName(groupName))
+            await EnsureMasterGroupUsesManualAsync(baseUrl, secret, groupName).ConfigureAwait(false);
+
         return new AssignNodeResult(putResp.StatusCode, targetNode, "", groupNodes);
     }
 
@@ -141,6 +141,51 @@ public static class RouterApiService
         req.Content = new StringContent(JsonSerializer.Serialize(new { name = nodeName }), Encoding.UTF8, "application/json");
         using var resp = await SharedClient.SendAsync(req).ConfigureAwait(false);
         resp.EnsureSuccessStatusCode();
+
+        if (IsManualGroupName(groupName))
+            await EnsureMasterGroupUsesManualAsync(baseUrl, secret, groupName).ConfigureAwait(false);
+    }
+
+    private static bool IsManualGroupName(string name)
+        => string.Equals(name, "手动切换", StringComparison.OrdinalIgnoreCase) ||
+           name.EndsWith(" 手动切换", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>「手动切换」切替時、親グループ「总模式」が別モード（自动选择等）なら自動で「手动切换」へ向ける。</summary>
+    private static async Task EnsureMasterGroupUsesManualAsync(string baseUrl, string secret, string manualGroupName)
+    {
+        try
+        {
+            using var getReq = CreateRequest(HttpMethod.Get, $"{baseUrl}/proxies", secret);
+            using var getResp = await SharedClient.SendAsync(getReq).ConfigureAwait(false);
+            if (!getResp.IsSuccessStatusCode) return;
+
+            await using var stream = await getResp.Content.ReadAsStreamAsync().ConfigureAwait(false);
+            using var doc = await JsonDocument.ParseAsync(stream).ConfigureAwait(false);
+            if (!doc.RootElement.TryGetProperty("proxies", out var proxiesObj) || proxiesObj.ValueKind != JsonValueKind.Object)
+                return;
+
+            foreach (var prop in proxiesObj.EnumerateObject())
+            {
+                var name = prop.Name;
+                if (!string.Equals(name, "总模式", StringComparison.OrdinalIgnoreCase) &&
+                    !name.EndsWith(" 总模式", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var now = prop.Value.TryGetProperty("now", out var nowProp) ? nowProp.GetString() ?? "" : "";
+                if (!string.Equals(now, manualGroupName, StringComparison.Ordinal))
+                {
+                    var putUrl = $"{baseUrl}/proxies/{Uri.EscapeDataString(name)}";
+                    using var putReq = CreateRequest(HttpMethod.Put, putUrl, secret);
+                    putReq.Content = new StringContent(JsonSerializer.Serialize(new { name = manualGroupName }), Encoding.UTF8, "application/json");
+                    using var putResp = await SharedClient.SendAsync(putReq).ConfigureAwait(false);
+                }
+                break;
+            }
+        }
+        catch
+        {
+            // 親グループが存在しない構成や通信失敗時は無視して主処理を継続
+        }
     }
 
     private static HttpRequestMessage CreateRequest(HttpMethod method, string url, string secret)
@@ -163,5 +208,38 @@ public static class RouterApiService
             }
         }
         return -1;
+    }
+
+    /// <summary>ルーター側のプロファイル接尾辞（[Provider] 等）を考慮しつつ最も厳密に一致するノード名を解決する。</summary>
+    private static string ResolveBestMatchingNode(List<string> groupNodes, string rawNode)
+    {
+        // 1. 完全一致
+        var exact = groupNodes.FirstOrDefault(n => string.Equals(n, rawNode, StringComparison.Ordinal));
+        if (exact != null) return exact;
+
+        // 2. ルーター側ノード名から末尾のプロファイル表記（例: " [Doraemon]"）を除いた本体名で完全一致
+        static string StripProviderSuffix(string s)
+        {
+            int idx = s.LastIndexOf(" [", StringComparison.Ordinal);
+            return idx > 0 && s.EndsWith(']') ? s[..idx].TrimEnd() : s.Trim();
+        }
+
+        var strippedExact = groupNodes.FirstOrDefault(n =>
+            string.Equals(StripProviderSuffix(n), rawNode, StringComparison.OrdinalIgnoreCase));
+        if (strippedExact != null) return strippedExact;
+
+        // 3. 前方一致・後方一致（文字数が最も近く余分な接尾辞 "-IPV6" 等を含まないものを優先）
+        var prefixOrSuffix = groupNodes
+            .Where(n => n.StartsWith(rawNode + " ", StringComparison.OrdinalIgnoreCase) ||
+                        n.EndsWith(" " + rawNode, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(n => n.Length)
+            .FirstOrDefault();
+        if (prefixOrSuffix != null) return prefixOrSuffix;
+
+        // 4. 部分一致（最も短い一致を優先）
+        return groupNodes
+            .Where(n => n.Contains(rawNode, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(n => n.Length)
+            .FirstOrDefault() ?? rawNode;
     }
 }

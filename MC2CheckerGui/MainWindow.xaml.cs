@@ -9,6 +9,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Reflection.Emit;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,6 +17,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Interop;
+using System.Windows.Threading;
 
 namespace MC2CheckerGui;
 
@@ -38,12 +40,16 @@ public partial class MainWindow : Window
     private readonly LocalMihomoService _mihomo = new();
     private readonly ObservableCollection<SubscriptionProfile> _profiles = new();
     private readonly ObservableCollection<NodeItem> _nodes = new();
-    private readonly ObservableCollection<MeasureResult> _results = new();
 
+    private readonly DispatcherTimer _profileTimeTimer = new() { Interval = TimeSpan.FromMinutes(1) };
+    private ToolDownloadService.GitHubReleaseInfo? _latestMihomoRelease;
+    private ToolDownloadService.GitHubReleaseInfo? _latestYtDlpRelease;
     private SubscriptionProfile? _activeProfile;
     private ICollectionView? _nodesView;
     private ICollectionView? _resultsView;
     private CancellationTokenSource? _cts;
+    private readonly ManualResetEventSlim _pauseEvent = new(true);
+    private bool _isAbortDialogOpen;
     private bool _isLoadingSettings;
     private bool _isBusy;
     private bool _suppressSelectionUpdate;
@@ -59,30 +65,43 @@ public partial class MainWindow : Window
         ListRouterGroups.ItemsSource = _routerGroups;
         ListProfiles.ItemsSource = _profiles;
         ListNodes.ItemsSource = _nodes;
-        GridResults.ItemsSource = _results;
+        ListResultTabs.ItemsSource = _resultTabs;
+
+        var pastLogs = SettingsService.CleanupAndLoadAllLogs();
+        if (!string.IsNullOrEmpty(pastLogs))
+        {
+            TxtLog.Text = pastLogs;
+            TxtLog.ScrollToEnd();
+        }
 
         LoadSettings();
-        if (string.IsNullOrWhiteSpace(TxtNodeExclude.Text))
-            TxtNodeExclude.Text = "×2 ipv6";
 
         _nodesView = CollectionViewSource.GetDefaultView(_nodes);
         _nodesView.Filter = FilterNodeItem;
 
-        _resultsView = CollectionViewSource.GetDefaultView(_results);
-        _resultsView.Filter = FilterMeasureResult;
+        InitializeResultTabs();
 
-        _results.CollectionChanged += Results_CollectionChanged;
-
-        CmbTestMode_SelectionChanged(CmbTestMode, null!);
         RefreshDataGridHeaders();
+        RefreshDefaultTabTitles();
+        RefreshToolsUpdatedDisplay();
         UpdateSelectedCount();
+        UpdateResultFilterCount();
+
+        _profileTimeTimer.Tick += (_, _) => RefreshProfileRelativeTimes();
+        _profileTimeTimer.Start();
 
         SourceInitialized += (_, _) => EnableDarkTitleBar();
         Loaded += MainWindow_Loaded;
-        Closing += (_, _) => SaveSettings();
+        Closing += (_, _) =>
+        {
+            _profileTimeTimer.Stop();
+            SaveSettings();
+            SaveTabsSession();
+        };
         Closed += (_, _) => _mihomo.Dispose();
 
         _ = LoadRouterProxyGroupsAsync();
+        _ = CheckLatestToolReleasesAsync();
     }
 
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
@@ -95,12 +114,10 @@ public partial class MainWindow : Window
     private void Results_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         if (e.Action == NotifyCollectionChangedAction.Add &&
-            _resultsView is ListCollectionView { CustomSort: ResultComparer comparer } view)
+            _resultsView is ListCollectionView { CustomSort: ResultComparer comparer })
         {
             comparer.RebuildCache();
-            view.Refresh();
         }
-        UpdateExportButtonState();
         UpdateResultFilterCount();
     }
 
@@ -118,27 +135,109 @@ public partial class MainWindow : Window
         {
             LocalizationService.SetLanguage(langCode);
             RefreshDataGridHeaders();
+            RefreshDefaultTabTitles();
+            RefreshProfileRelativeTimes();
+            RefreshToolsUpdatedDisplay();
             UpdateSelectedCount();
             UpdateResultFilterCount();
+            SaveSettings();
         }
     }
 
-    /// <summary>DataGrid 列ヘッダーを現在の言語リソースで更新する。</summary>
+    /// <summary>mihomo.exe と yt-dlp.exe の取得日時をボタン表示とツールチップに反映する。</summary>
+    /// <summary>起動時に GitHub から mihomo と yt-dlp の最新リリースを確認し、更新があれば NEW を表示する。</summary>
+    private async Task CheckLatestToolReleasesAsync()
+    {
+        try
+        {
+            var mTask = ToolDownloadService.FetchLatestMihomoReleaseAsync();
+            var yTask = ToolDownloadService.FetchLatestYtDlpReleaseAsync();
+            await Task.WhenAll(mTask, yTask);
+            _latestMihomoRelease = mTask.Result;
+            _latestYtDlpRelease = yTask.Result;
+        }
+        catch
+        {
+            // オフライン・レート制限時は静かにスキップ
+        }
+
+        await Dispatcher.InvokeAsync(RefreshToolsUpdatedDisplay);
+    }
+
+    /// <summary>mihomo.exe と yt-dlp.exe の GitHub リリース日付・バージョンと NEW 通知を UI に反映する。</summary>
+    private void RefreshToolsUpdatedDisplay()
+    {
+        if (LblMihomoInfo == null || LblYtDlpInfo == null) return;
+
+        var meta = ToolDownloadService.LoadMetadata();
+
+        // Mihomo 表示
+        var mihomoResolved = ToolDownloadService.ResolveExecutablePath(TxtMihomoPath?.Text.Trim() ?? "");
+        if (mihomoResolved != null && File.Exists(mihomoResolved))
+        {
+            DateTime releaseDate = meta.Mihomo?.ReleaseDate ?? File.GetLastWriteTime(mihomoResolved);
+            string verPart = !string.IsNullOrWhiteSpace(meta.Mihomo?.Version) ? $"{meta.Mihomo.Version} · " : "";
+            LblMihomoInfo.Text = $"{verPart}{releaseDate:yyyy-MM-dd}";
+            LblMihomoInfo.ToolTip = $"{mihomoResolved}\nRelease: {releaseDate:yyyy-MM-dd HH:mm}";
+        }
+        else
+        {
+            LblMihomoInfo.Text = LocalizationService.Get("Tool_NotFetched");
+            LblMihomoInfo.ToolTip = null;
+        }
+
+        bool mHasNew = ToolDownloadService.HasNewerRelease(meta.Mihomo, mihomoResolved, _latestMihomoRelease);
+        BadgeMihomoNew.Visibility = mHasNew ? Visibility.Visible : Visibility.Collapsed;
+        BtnUpdateMihomo.ToolTip = mHasNew && _latestMihomoRelease != null
+            ? $"{LocalizationService.Get("Tip_UpdateMihomo")} (NEW: {_latestMihomoRelease.TagName} / {_latestMihomoRelease.PublishedAtLocal:yyyy-MM-dd})"
+            : LocalizationService.Get("Tip_UpdateMihomo");
+
+        // yt-dlp 表示（未配置の場合は何も表示しない）
+        var ytdlpResolved = ToolDownloadService.ResolveYtDlpExecutablePath(TxtYtDlpPath?.Text.Trim() ?? "");
+        if (ytdlpResolved != null && File.Exists(ytdlpResolved))
+        {
+            DateTime releaseDate = meta.YtDlp?.ReleaseDate ?? File.GetLastWriteTime(ytdlpResolved);
+            string verPart = !string.IsNullOrWhiteSpace(meta.YtDlp?.Version) ? $"{meta.YtDlp.Version} · " : "";
+            LblYtDlpInfo.Text = $"{verPart}{releaseDate:yyyy-MM-dd}";
+            LblYtDlpInfo.ToolTip = $"{ytdlpResolved}\nRelease: {releaseDate:yyyy-MM-dd HH:mm}";
+        }
+        else
+        {
+            LblYtDlpInfo.Text = "";
+            LblYtDlpInfo.ToolTip = null;
+        }
+
+        bool yHasNew = ToolDownloadService.HasNewerRelease(meta.YtDlp, ytdlpResolved, _latestYtDlpRelease);
+        BadgeYtDlpNew.Visibility = yHasNew ? Visibility.Visible : Visibility.Collapsed;
+        BtnUpdateYtDlp.ToolTip = yHasNew && _latestYtDlpRelease != null
+            ? $"{LocalizationService.Get("Tip_UpdateYtDlp")} (NEW: {_latestYtDlpRelease.TagName} / {_latestYtDlpRelease.PublishedAtLocal:yyyy-MM-dd})"
+            : LocalizationService.Get("Tip_UpdateYtDlp");
+    }
+
+    private void RefreshProfileRelativeTimes()
+    {
+        foreach (var p in _profiles) p.RefreshRelativeTime();
+    }
+
     private void RefreshDataGridHeaders()
     {
-        if (GridResults == null || GridResults.Columns.Count < 12) return;
+        if (GridResults == null || GridResults.Columns.Count < 13) return;
 
-        GridResults.Columns[1].Header = LocalizationService.Get("Col_NodeName");
-        GridResults.Columns[2].Header = LocalizationService.Get("Col_Status");
-        GridResults.Columns[3].Header = LocalizationService.Get("Col_Region");
-        GridResults.Columns[4].Header = LocalizationService.Get("Col_Average");
-        GridResults.Columns[5].Header = LocalizationService.Get("Col_Peak");
-        GridResults.Columns[6].Header = LocalizationService.Get("Col_Received");
-        GridResults.Columns[7].Header = LocalizationService.Get("Col_IPv4");
-        GridResults.Columns[8].Header = LocalizationService.Get("Col_Response");
-        GridResults.Columns[9].Header = LocalizationService.Get("Col_IPv6");
-        GridResults.Columns[10].Header = LocalizationService.Get("Col_Response");
-        GridResults.Columns[11].Header = LocalizationService.Get("Col_Details");
+        GridResults.Columns[1].Header = "#";
+        GridResults.Columns[2].Header = LocalizationService.Get("Col_NodeName");
+        GridResults.Columns[3].Header = LocalizationService.Get("Col_Status");
+        GridResults.Columns[4].Header = LocalizationService.Get("Col_Region");
+        GridResults.Columns[5].Header = LocalizationService.Get("Col_Average");
+        GridResults.Columns[6].Header = LocalizationService.Get("Col_Peak");
+        GridResults.Columns[7].Header = LocalizationService.Get("Col_Received");
+        GridResults.Columns[8].Header = LocalizationService.Get("Col_IPv4");
+        GridResults.Columns[9].Header = LocalizationService.Get("Col_Response");
+        GridResults.Columns[10].Header = LocalizationService.Get("Col_IPv6");
+        GridResults.Columns[11].Header = LocalizationService.Get("Col_Response");
+        GridResults.Columns[12].Header = LocalizationService.Get("Col_Details");
+
+        if (_currentSortColumn != null && _currentSortDirection.HasValue)
+            UpdateSortHeaderIndicators(GridResults, _currentSortColumn, _currentSortDirection);
     }
 
     private void LoadSettings()
@@ -147,7 +246,38 @@ public partial class MainWindow : Window
         try
         {
             var data = SettingsService.LoadAppSettings();
-            if (data == null) return;
+
+            string langCode = !string.IsNullOrWhiteSpace(data?.Language) ? data.Language : "ja";
+            var langItem = CmbLanguage.Items.OfType<ComboBoxItem>()
+                .FirstOrDefault(i => string.Equals(i.Tag?.ToString(), langCode, StringComparison.OrdinalIgnoreCase));
+            if (langItem != null)
+                CmbLanguage.SelectedItem = langItem;
+            LocalizationService.SetLanguage(langCode);
+
+            if (!string.IsNullOrWhiteSpace(data?.SelectedTestModeTag))
+            {
+                var modeItem = CmbTestMode.Items.OfType<ComboBoxItem>()
+                    .FirstOrDefault(i => string.Equals(i.Tag?.ToString(), data.SelectedTestModeTag, StringComparison.OrdinalIgnoreCase));
+                if (modeItem != null)
+                    CmbTestMode.SelectedItem = modeItem;
+            }
+            CmbTestMode_SelectionChanged(CmbTestMode, null!);
+
+            if (data != null && !TxtTargetUrl.IsReadOnly && !string.IsNullOrWhiteSpace(data.CustomTargetUrl))
+            {
+                TxtTargetUrl.Text = data.CustomTargetUrl;
+            }
+
+            if (data == null)
+            {
+                TxtNodeExclude.Text = "×2 ipv6";
+                return;
+            }
+
+            TxtNodeFilter.Text = data.NodeFilterText ?? "";
+            TxtNodeExclude.Text = data.NodeExcludeText ?? "";
+            TxtResultFilter.Text = data.ResultFilterText ?? "";
+            TxtResultExclude.Text = data.ResultExcludeText ?? "";
 
             _profiles.Clear();
             if (data.Profiles != null && data.Profiles.Count > 0)
@@ -203,6 +333,30 @@ public partial class MainWindow : Window
             }
 
             if (data.IsMaximized) WindowState = WindowState.Maximized;
+
+            int intervalMs = data.UiUpdateIntervalMs > 0 ? data.UiUpdateIntervalMs : 500;
+            SettingsService.UiUpdateIntervalMs = intervalMs;
+            if (CmbUpdateInterval != null)
+            {
+                foreach (ComboBoxItem item in CmbUpdateInterval.Items)
+                {
+                    if (item.Tag?.ToString() == intervalMs.ToString())
+                    {
+                        item.IsSelected = true;
+                        break;
+                    }
+                }
+            }
+
+            string ipMode = !string.IsNullOrWhiteSpace(data.MeasureIpMode) ? data.MeasureIpMode : "IPV4";
+            SettingsService.MeasureIpMode = ipMode;
+            if (RbMeasureIpv4 != null && RbMeasureIpv6 != null && RbMeasureDual != null)
+            {
+                RbMeasureIpv4.IsChecked = ipMode == "IPV4";
+                RbMeasureIpv6.IsChecked = ipMode == "IPV6";
+                RbMeasureDual.IsChecked = ipMode == "DUAL";
+            }
+            UpdateResultIpColumnsVisibility();
         }
         finally
         {
@@ -213,6 +367,7 @@ public partial class MainWindow : Window
     private void SaveSettings()
     {
         if (_isLoadingSettings || !IsLoaded) return;
+        SyncActiveProfileSelectedNodes();
 
         var isMax = WindowState == WindowState.Maximized;
         var bounds = isMax ? RestoreBounds : new Rect(Left, Top, Width, Height);
@@ -225,6 +380,7 @@ public partial class MainWindow : Window
             YtDlpPath = TxtYtDlpPath.Text.Trim(),
             RouterApiUrl = TxtRouterApiUrl.Text.Trim(),
             RouterSecret = TxtRouterSecret.Text.Trim(),
+            Language = (CmbLanguage.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "ja",
             WindowWidth = bounds.Width >= MinWidth ? bounds.Width : Width,
             WindowHeight = bounds.Height >= MinHeight ? bounds.Height : Height,
             WindowLeft = double.IsFinite(bounds.Left) ? bounds.Left : null,
@@ -234,7 +390,9 @@ public partial class MainWindow : Window
             NodeFilterText = TxtNodeFilter.Text,
             NodeExcludeText = TxtNodeExclude.Text,
             ResultFilterText = TxtResultFilter.Text,
-            ResultExcludeText = TxtResultExclude.Text
+            ResultExcludeText = TxtResultExclude.Text,
+            UiUpdateIntervalMs = SettingsService.UiUpdateIntervalMs,
+            MeasureIpMode = SettingsService.MeasureIpMode
         };
 
         if (ColNodeSelect.ActualWidth > 0 && ColRouterGroups.ActualWidth > 0)
@@ -262,10 +420,62 @@ public partial class MainWindow : Window
         SettingsService.SaveAppSettings(data);
     }
 
+    private void CmbUpdateInterval_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (CmbUpdateInterval?.SelectedItem is ComboBoxItem { Tag: string tagStr } &&
+            int.TryParse(tagStr, out int ms) && ms > 0)
+        {
+            SettingsService.UiUpdateIntervalMs = ms;
+            if (!_isLoadingSettings) SaveSettings();
+        }
+    }
+
+    private async void RbMeasureIpMode_Checked(object sender, RoutedEventArgs e)
+    {
+        if (sender is not RadioButton { IsChecked: true, Tag: string mode }) return;
+        SettingsService.MeasureIpMode = mode;
+        UpdateResultIpColumnsVisibility();
+
+        if (_isLoadingSettings) return;
+
+        SaveSettings();
+
+        // 待機中かつプロファイル読込済みなら、新しい IP 設定（ipv6: true/false）でローカル Mihomo を即時再起動
+        if (!_isBusy && _activeProfile != null)
+            await ActivateProfileAsync(_activeProfile, forceUpdate: false);
+    }
+
+    /// <summary>選択中の IP 測定モードに応じて結果一覧の IPv4 / IPv6 列と各応答列の表示を切り替える。</summary>
+    private void UpdateResultIpColumnsVisibility()
+    {
+        if (ColGridIpv4 == null || ColGridIpv4Latency == null || ColGridIpv6 == null || ColGridIpv6Latency == null)
+            return;
+
+        string mode = SettingsService.MeasureIpMode;
+        bool showIpv4 = mode != "IPV6";
+        bool showIpv6 = mode != "IPV4";
+
+        ColGridIpv4.Visibility = showIpv4 ? Visibility.Visible : Visibility.Collapsed;
+        ColGridIpv4.Width = showIpv4 ? new DataGridLength(125) : new DataGridLength(0);
+
+        ColGridIpv4Latency.Visibility = showIpv4 ? Visibility.Visible : Visibility.Collapsed;
+        ColGridIpv4Latency.Width = showIpv4 ? new DataGridLength(75) : new DataGridLength(0);
+
+        ColGridIpv6.Visibility = showIpv6 ? Visibility.Visible : Visibility.Collapsed;
+        ColGridIpv6.Width = showIpv6 ? new DataGridLength(210) : new DataGridLength(0);
+
+        ColGridIpv6Latency.Visibility = showIpv6 ? Visibility.Visible : Visibility.Collapsed;
+        ColGridIpv6Latency.Width = showIpv6 ? new DataGridLength(75) : new DataGridLength(0);
+
+        GridResults?.UpdateLayout();
+    }
+
     private void AppendLog(string message)
     {
-        TxtLog.AppendText($"[{DateTime.Now:HH:mm:ss}] {message}{Environment.NewLine}");
+        var line = $"[{DateTime.Now:HH:mm:ss}] {message}";
+        TxtLog.AppendText(line + Environment.NewLine);
         TxtLog.ScrollToEnd();
+        SettingsService.AppendDailyLogLine(line);
     }
 
     private void UpdateLogSuffix(int startIndex, string suffix, Func<bool>? isActive = null)
@@ -280,14 +490,29 @@ public partial class MainWindow : Window
                 TxtLog.SelectedText = suffix;
                 TxtLog.CaretIndex = TxtLog.Text.Length;
                 TxtLog.ScrollToEnd();
+
+                if (isActive == null)
+                {
+                    var allTrimmed = TxtLog.Text.TrimEnd('\r', '\n');
+                    int lastNl = allTrimmed.LastIndexOf('\n');
+                    string lastLine = lastNl >= 0 ? allTrimmed[(lastNl + 1)..].TrimEnd('\r') : allTrimmed;
+                    SettingsService.ReplaceLastDailyLogLine(lastLine);
+                }
             }
         });
     }
 
-    private string FormatCompletionLog(string baseMessage)
+    /// <summary>1 MB/s (1024 KB/s) 以上は MB/s、未満は KB/s で速度文字列をフォーマットする。</summary>
+    private static string FormatDownloadSpeed(double speedMbs)
+        => speedMbs >= 1.0
+            ? $"{speedMbs:F2} MB/s"
+            : $"{speedMbs * 1024.0:F1} KB/s";
+
+    private string FormatCompletionLog(string baseMessage, ObservableCollection<MeasureResult>? targetResults = null)
     {
+        var list = targetResults ?? ActiveResults;
         double totalMb = 0;
-        for (int i = 0; i < _results.Count; i++) totalMb += _results[i].TotalMb ?? 0.0;
+        for (int i = 0; i < list.Count; i++) totalMb += list[i].TotalMb ?? 0.0;
         if (totalMb <= 0) return baseMessage;
 
         return totalMb >= 1024.0
@@ -313,7 +538,114 @@ public partial class MainWindow : Window
     private void NodeItem_PropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (!_suppressSelectionUpdate && e.PropertyName == nameof(NodeItem.IsSelected))
+        {
             UpdateSelectedCount();
+            SyncActiveProfileSelectedNodes();
+            if (sender is NodeItem node)
+                SyncNodeSelectionToResultTabs(node.Name, node.IsSelected);
+        }
+    }
+
+    /// <summary>結果テーブルの行チェックボックス変更時：ノード一覧の同名ノードと同名サブ行へ反映する。</summary>
+    private void ResultRowCheckBox_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox { DataContext: MeasureResult row })
+        {
+            bool isChecked = row.IsSelected;
+            foreach (var r in ActiveResults)
+            {
+                if (string.Equals(r.Node, row.Node, StringComparison.Ordinal))
+                    r.IsSelected = isChecked;
+            }
+            SyncResultSelectionToNodeList(row.Node, isChecked);
+            UpdateResultHeaderCheckBoxState();
+        }
+    }
+
+    /// <summary>結果テーブルヘッダーの全選択/全解除チェックボックス。</summary>
+    private void ChkSelectAllResults_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not CheckBox headerChk) return;
+        bool targetState = headerChk.IsChecked == true;
+
+        _suppressSelectionUpdate = true;
+        foreach (var row in ActiveResults)
+        {
+            row.IsSelected = targetState;
+            var node = _nodes.FirstOrDefault(n => string.Equals(n.Name, row.Node, StringComparison.Ordinal));
+            if (node != null) node.IsSelected = targetState;
+        }
+        _suppressSelectionUpdate = false;
+
+        UpdateSelectedCount();
+        SyncActiveProfileSelectedNodes();
+    }
+
+    /// <summary>結果行のチェック状態をノード一覧（_nodes）へ反映する。</summary>
+    private void SyncResultSelectionToNodeList(string nodeName, bool isSelected)
+    {
+        var node = _nodes.FirstOrDefault(n => string.Equals(n.Name, nodeName, StringComparison.Ordinal));
+        if (node != null && node.IsSelected != isSelected)
+        {
+            _suppressSelectionUpdate = true;
+            node.IsSelected = isSelected;
+            _suppressSelectionUpdate = false;
+            UpdateSelectedCount();
+            SyncActiveProfileSelectedNodes();
+        }
+    }
+
+    /// <summary>ノード一覧側のチェック変更を開いている全結果タブへ反映する。</summary>
+    private void SyncNodeSelectionToResultTabs(string nodeName, bool isSelected)
+    {
+        foreach (var tab in _resultTabs)
+        {
+            foreach (var row in tab.Results)
+            {
+                if (string.Equals(row.Node, nodeName, StringComparison.Ordinal))
+                    row.IsSelected = isSelected;
+            }
+        }
+        UpdateResultHeaderCheckBoxState();
+    }
+
+    /// <summary>全結果タブのチェック状態を現在のノード一覧（_nodes）に合わせる。</summary>
+    private void SyncAllResultsFromNodeList()
+    {
+        if (_nodes.Count == 0) return;
+        var map = _nodes.ToDictionary(n => n.Name, n => n.IsSelected, StringComparer.Ordinal);
+        foreach (var tab in _resultTabs)
+        {
+            foreach (var row in tab.Results)
+            {
+                if (map.TryGetValue(row.Node, out bool sel))
+                    row.IsSelected = sel;
+            }
+        }
+        UpdateResultHeaderCheckBoxState();
+    }
+
+    private void UpdateResultHeaderCheckBoxState()
+    {
+        if (ChkSelectAllResults == null) return;
+        var primaryRows = ActiveResults.Where(r => r.IsPrimaryRow).ToList();
+        if (primaryRows.Count == 0)
+        {
+            ChkSelectAllResults.IsChecked = true;
+            return;
+        }
+        int checkedCount = primaryRows.Count(r => r.IsSelected);
+        ChkSelectAllResults.IsChecked = checkedCount == primaryRows.Count ? true : (checkedCount == 0 ? false : null);
+    }
+
+    /// <summary>現在のチェック状態をアクティブなプロファイルへ記憶する。</summary>
+    private void SyncActiveProfileSelectedNodes()
+    {
+        if (_activeProfile == null || _nodes.Count == 0) return;
+        _activeProfile.SelectedNodes = _nodes
+            .Where(n => n.IsSelected)
+            .Select(n => n.Name)
+            .ToList();
     }
 
     private void CmbTestMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -354,66 +686,137 @@ public partial class MainWindow : Window
     private void BtnBrowseYtDlp_Click(object sender, RoutedEventArgs e)
         => BrowseExecutable("Dlg_SelectYtDlp", TxtYtDlpPath);
 
-    private static void BrowseExecutable(string titleKey, TextBox targetBox)
+    private void BrowseExecutable(string titleKey, TextBox targetBox)
     {
         var dlg = new OpenFileDialog
         {
             Title = LocalizationService.Get(titleKey),
             Filter = LocalizationService.Get("Dlg_ExeFilter")
         };
-        if (dlg.ShowDialog() == true) targetBox.Text = dlg.FileName;
+        if (WindowCenteredDialog.ShowCommonDialogCentered(dlg, this) == true)
+        {
+            targetBox.Text = dlg.FileName;
+            RefreshToolsUpdatedDisplay();
+        }
     }
 
-    private async void BtnDownloadTools_Click(object sender, RoutedEventArgs e)
+    private async void BtnUpdateMihomo_Click(object sender, RoutedEventArgs e)
     {
-        SetUiBusy(true);
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        var token = _cts.Token;
+
+        SetRunningState(true);
+        bool mihomoActive = false;
+        int mihomoLogPos = -1;
+
         try
         {
             if (_mihomo.IsRunning) _mihomo.Stop();
 
             AppendLog("Downloading mihomo.exe: ");
-            int mihomoLogPos = TxtLog.Text.TrimEnd('\r', '\n').Length;
-            bool mihomoActive = true;
+            mihomoLogPos = TxtLog.Text.TrimEnd('\r', '\n').Length;
+            mihomoActive = true;
+            double downloadedMb = 0;
 
             TxtMihomoPath.Text = await ToolDownloadService.DownloadLatestMihomoAsync(
                 s => Dispatcher.InvokeAsync(() => LblStatus.Content = s).Task,
                 _ => Task.CompletedTask,
-                CancellationToken.None,
-                (curMbs, mb, elapsed) => UpdateLogSuffix(
-                    mihomoLogPos,
-                    $"{curMbs:F2} MB/s ({mb:F1} MB / {elapsed:F1}s)",
-                    () => mihomoActive));
+                token,
+                (curMbs, mb, elapsed) =>
+                {
+                    downloadedMb = mb;
+                    UpdateLogSuffix(
+                        mihomoLogPos,
+                        $"{FormatDownloadSpeed(curMbs)} ({mb:F1} MB / {elapsed:F1}s)",
+                        () => mihomoActive);
+                });
             mihomoActive = false;
-            UpdateLogSuffix(mihomoLogPos, "Done");
+            UpdateLogSuffix(mihomoLogPos, $"Done ({downloadedMb:F1} MB)");
 
+            SaveSettings();
+            RefreshToolsUpdatedDisplay();
+            LblStatus.Content = LocalizationService.Get("Status_MihomoUpdated");
+            AppendLog(LocalizationService.Get("Log_MihomoUpdated"));
+        }
+        catch (OperationCanceledException)
+        {
+            mihomoActive = false;
+            if (mihomoLogPos >= 0) UpdateLogSuffix(mihomoLogPos, "Cancelled");
+            LblStatus.Content = LocalizationService.Get("Status_Cancelled");
+            AppendLog(LocalizationService.Get("Log_Cancelled"));
+        }
+        catch (Exception ex)
+        {
+            mihomoActive = false;
+            LblStatus.Content = LocalizationService.Get("Status_ToolError");
+            AppendLog(LocalizationService.Format("Log_ToolErrorFmt", ex.Message));
+            WindowCenteredDialog.Show(this, LocalizationService.Format("Log_ToolErrorFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            SetRunningState(false);
+        }
+
+        // 成功・中断いずれの場合も、ローカルに mihomo.exe と有効プロファイルがあれば再起動して「開始」ボタンを復帰させる
+        if (_activeProfile != null && !_mihomo.IsRunning)
+            await ActivateProfileAsync(_activeProfile, forceUpdate: false);
+    }
+
+    private async void BtnUpdateYtDlp_Click(object sender, RoutedEventArgs e)
+    {
+        _cts?.Dispose();
+        _cts = new CancellationTokenSource();
+        var token = _cts.Token;
+
+        SetRunningState(true);
+        bool ytdlpActive = false;
+        int ytdlpLogPos = -1;
+
+        try
+        {
             AppendLog("Downloading yt-dlp.exe: ");
-            int ytdlpLogPos = TxtLog.Text.TrimEnd('\r', '\n').Length;
-            bool ytdlpActive = true;
+            ytdlpLogPos = TxtLog.Text.TrimEnd('\r', '\n').Length;
+            ytdlpActive = true;
+            double downloadedMb = 0;
 
             TxtYtDlpPath.Text = await ToolDownloadService.DownloadLatestYtDlpAsync(
                 s => Dispatcher.InvokeAsync(() => LblStatus.Content = s).Task,
                 _ => Task.CompletedTask,
-                CancellationToken.None,
-                (curMbs, mb, elapsed) => UpdateLogSuffix(
-                    ytdlpLogPos,
-                    $"{curMbs:F2} MB/s ({mb:F1} MB / {elapsed:F1}s)",
-                    () => ytdlpActive));
+                token,
+                (curMbs, mb, elapsed) =>
+                {
+                    downloadedMb = mb;
+                    UpdateLogSuffix(
+                        ytdlpLogPos,
+                        $"{FormatDownloadSpeed(curMbs)} ({mb:F1} MB / {elapsed:F1}s)",
+                        () => ytdlpActive);
+                });
             ytdlpActive = false;
-            UpdateLogSuffix(ytdlpLogPos, "Done");
+            UpdateLogSuffix(ytdlpLogPos, $"Done ({downloadedMb:F1} MB)");
 
             SaveSettings();
-            LblStatus.Content = LocalizationService.Get("Status_ToolsUpdated");
-            AppendLog(LocalizationService.Get("Log_ToolsUpdated"));
+            RefreshToolsUpdatedDisplay();
+            LblStatus.Content = LocalizationService.Get("Status_YtDlpUpdated");
+            AppendLog(LocalizationService.Get("Log_YtDlpUpdated"));
+        }
+        catch (OperationCanceledException)
+        {
+            ytdlpActive = false;
+            if (ytdlpLogPos >= 0) UpdateLogSuffix(ytdlpLogPos, "Cancelled");
+            LblStatus.Content = LocalizationService.Get("Status_Cancelled");
+            AppendLog(LocalizationService.Get("Log_Cancelled"));
         }
         catch (Exception ex)
         {
+            ytdlpActive = false;
             LblStatus.Content = LocalizationService.Get("Status_ToolError");
             AppendLog(LocalizationService.Format("Log_ToolErrorFmt", ex.Message));
-            MessageBox.Show(LocalizationService.Format("Log_ToolErrorFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            WindowCenteredDialog.Show(this, LocalizationService.Format("Log_ToolErrorFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
-            SetUiBusy(false);
+            SetRunningState(false);
         }
     }
 
@@ -424,12 +827,52 @@ public partial class MainWindow : Window
         LblStatus.Content = LocalizationService.Get("Status_Cancelling");
     }
 
+    private void TxtTargetUrl_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == System.Windows.Input.Key.Enter && BtnStart.IsEnabled)
+        {
+            e.Handled = true;
+            BtnStart_Click(BtnStart, new RoutedEventArgs());
+        }
+    }
+
+    private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key != System.Windows.Input.Key.Escape) return;
+        if (!BtnCancel.IsEnabled || _isAbortDialogOpen) return;
+
+        e.Handled = true;
+        _isAbortDialogOpen = true;
+        _pauseEvent.Reset();
+
+        try
+        {
+            var result = WindowCenteredDialog.Show(
+                this,
+                "測定を中止しますか？",
+                "確認",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+
+            if (result == MessageBoxResult.Yes)
+            {
+                BtnCancel_Click(BtnCancel, new RoutedEventArgs());
+            }
+        }
+        finally
+        {
+            _pauseEvent.Set();
+            _isAbortDialogOpen = false;
+        }
+    }
+
     private void SetUiBusy(bool busy)
     {
         _isBusy = busy;
         BtnLoadSub.IsEnabled = !busy;
         BtnUpdateSub.IsEnabled = !busy;
-        BtnDownloadTools.IsEnabled = !busy;
+        BtnUpdateMihomo.IsEnabled = !busy;
+        BtnUpdateYtDlp.IsEnabled = !busy;
         BtnBrowseMihomo.IsEnabled = !busy;
         BtnBrowseYtDlp.IsEnabled = !busy;
         TxtSubUrl.IsEnabled = !busy;
@@ -438,64 +881,19 @@ public partial class MainWindow : Window
         TxtYtDlpPath.IsEnabled = !busy;
         TxtTargetUrl.IsEnabled = !busy;
         CmbTestMode.IsEnabled = !busy;
+        if (RbMeasureIpv4 != null) RbMeasureIpv4.IsEnabled = !busy;
+        if (RbMeasureIpv6 != null) RbMeasureIpv6.IsEnabled = !busy;
+        if (RbMeasureDual != null) RbMeasureDual.IsEnabled = !busy;
         PanelSelectButtons.IsEnabled = !busy;
         ListNodes.IsEnabled = !busy;
         TxtNodeFilter.IsEnabled = !busy;
+        if (BtnLoadResults != null) BtnLoadResults.IsEnabled = !busy;
         UpdateSelectedCount();
-        UpdateExportButtonState();
     }
 
     private void SetRunningState(bool running)
     {
         SetUiBusy(running);
         BtnCancel.IsEnabled = running;
-    }
-
-    private void UpdateExportButtonState()
-    {
-        if (BtnExport != null)
-            BtnExport.IsEnabled = !_isBusy && _results.Count > 0;
-    }
-
-    private void BtnExport_Click(object sender, RoutedEventArgs e)
-    {
-        if (_results.Count == 0)
-        {
-            MessageBox.Show(LocalizationService.Get("Dlg_NoResults"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        var modeItem = CmbTestMode.SelectedItem as ComboBoxItem;
-        var modeText = modeItem?.Content?.ToString() ?? "Results";
-        var safeModeTag = modeItem?.Tag?.ToString()?.ToLowerInvariant() ?? "result";
-
-        var dlg = new SaveFileDialog
-        {
-            Title = LocalizationService.Get("Dlg_ExportTitle"),
-            Filter = LocalizationService.Get("Dlg_ExportFilter"),
-            FileName = $"mc2_{safeModeTag}_{DateTime.Now:yyyyMMdd_HHmmss}",
-            DefaultExt = ".csv"
-        };
-
-        if (dlg.ShowDialog() != true) return;
-
-        try
-        {
-            var exportItems = GridResults.Items.OfType<MeasureResult>().ToList();
-            if (exportItems.Count == 0) exportItems = _results.ToList();
-
-            if (Path.GetExtension(dlg.FileName).Equals(".txt", StringComparison.OrdinalIgnoreCase))
-                ResultExporter.ExportToTxt(dlg.FileName, exportItems, modeText, TxtTargetUrl.Text.Trim(), LblSummary.Content?.ToString());
-            else
-                ResultExporter.ExportToCsv(dlg.FileName, exportItems);
-
-            LblStatus.Content = LocalizationService.Format("Status_ExportedFmt", Path.GetFileName(dlg.FileName));
-            AppendLog(LocalizationService.Format("Log_ExportedFmt", dlg.FileName, exportItems.Count));
-        }
-        catch (Exception ex)
-        {
-            AppendLog(LocalizationService.Format("Log_ExportErrorFmt", ex.Message));
-            MessageBox.Show(LocalizationService.Format("Log_ExportErrorFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
     }
 }

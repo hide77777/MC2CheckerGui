@@ -7,7 +7,9 @@
 
     <!-- GroupBox Headers -->
     <sys:String x:Key="Group_Subscribe">サブスクリプション</sys:String>
+    <sys:String x:Key="Group_Tools">ツール</sys:String>
     <sys:String x:Key="Group_Start">測定実行</sys:String>
+    <sys:String x:Key="Group_Language">言語</sys:String>
     <sys:String x:Key="Group_NodeList">ノード一覧</sys:String>
     <sys:String x:Key="Group_RouterGroups">MC2 ノードグループ</sys:String>
 
@@ -24,6 +26,17 @@
     <sys:String x:Key="Label_RouterStatusInit">未取得</sys:String>
     <sys:String x:Key="Label_RouterApi">ルーター API:</sys:String>
     <sys:String x:Key="Label_Secret">Secret:</sys:String>
+	<sys:String x:Key="Time_JustNow">たった今</sys:String>
+    <sys:String x:Key="Time_MinutesAgoFmt">{0}分前</sys:String>
+    <sys:String x:Key="Time_HoursAgoFmt">{0}時間前</sys:String>
+    <sys:String x:Key="Time_DaysAgoFmt">{0}日前</sys:String>
+	<sys:String x:Key="Tool_NotFetched">未取得</sys:String>
+	<sys:String x:Key="Label_UpdateInterval">更新頻度:</sys:String>
+	
+	<!-- RadioBox -->
+	<sys:String x:Key="Radio_MeasureIpv4">IPv4で測定</sys:String>
+    <sys:String x:Key="Radio_MeasureIpv6">IPv6で測定</sys:String>
+    <sys:String x:Key="Radio_MeasureDual">IPv4+IPv6で測定</sys:String>
 
     <!-- Buttons -->
     <sys:String x:Key="Btn_Import">読込</sys:String>
@@ -32,11 +45,11 @@
     <sys:String x:Key="Btn_UpdateTools">ツール更新</sys:String>
     <sys:String x:Key="Btn_Start">開始</sys:String>
     <sys:String x:Key="Btn_Stop">停止</sys:String>
-    <sys:String x:Key="Btn_Export">結果出力</sys:String>
+    <sys:String x:Key="Btn_LoadResults">結果読込</sys:String>
     <sys:String x:Key="Btn_All">全選択</sys:String>
     <sys:String x:Key="Btn_None">全解除</sys:String>
-	<sys:String x:Key="Btn_Apply">適用</sys:String>
-	<sys:String x:Key="Btn_Clear">クリア</sys:String>
+    <sys:String x:Key="Btn_Apply">適用</sys:String>
+    <sys:String x:Key="Btn_Clear">クリア</sys:String>
 
     <!-- Test Modes -->
     <sys:String x:Key="Mode_Ping204">Gstatics 疎通確認 (204)</sys:String>
@@ -45,14 +58,15 @@
     <sys:String x:Key="Mode_Gemini">Gemini アンロック判定</sys:String>
     <sys:String x:Key="Mode_GoogleSpeed">Google スピードテスト</sys:String>
     <sys:String x:Key="Mode_GitHub">GitHub 速度測定</sys:String>
-	<sys:String x:Key="Mode_Twitter">Twitter スピードテスト</sys:String>
+    <sys:String x:Key="Mode_Twitter">Twitter スピードテスト</sys:String>
     <sys:String x:Key="Mode_Telegram">Telegram 速度測定</sys:String>
     <sys:String x:Key="Mode_Cloudflare">Cloudflare 速度測定</sys:String>
     <sys:String x:Key="Mode_CustomUrl">カスタム URL 速度測定</sys:String>
 
     <!-- ToolTips -->
     <sys:String x:Key="Tip_UpdateTools">GitHub から "mihomo.exe" と "yt-dlp.exe" をダウンロード・更新</sys:String>
-    <sys:String x:Key="Tip_Export">測定結果を CSV または TXT 形式で保存</sys:String>
+    <sys:String x:Key="Tip_CloseTab">タブを閉じる (中クリックでも可)</sys:String>
+    <sys:String x:Key="Tip_LoadResults">保存済みの測定結果 (JSON) を新しいタブで開く</sys:String>
     <sys:String x:Key="Tip_SplitterHorizontal">左右にドラッグして幅を調整</sys:String>
     <sys:String x:Key="Tip_SplitterVertical">上下にドラッグして高さを調整</sys:String>
     <sys:String x:Key="Tip_ResultFilter">全列から絞り込み（スペース区切りでAND検索）</sys:String>
@@ -61,14 +75,36 @@
     <sys:String x:Key="Tip_ClearExclude">除外フィルターをクリア</sys:String>
     <sys:String x:Key="Tip_RouterApiUrl">ルーターの Mihomo 外部コントローラー URL</sys:String>
     <sys:String x:Key="Tip_RouterSecret">API Secret（未設定なら空欄）</sys:String>
+	<sys:String x:Key="Tip_UpdateMihomo">GitHub から最新の "mihomo.exe" をダウンロード・更新</sys:String>
+    <sys:String x:Key="Tip_UpdateYtDlp">GitHub から最新の "yt-dlp.exe" をダウンロード・更新</sys:String>
 
     <!-- Context Menu -->
+	<sys:String x:Key="Menu_SetManual">手动切换に指定</sys:String>
     <sys:String x:Key="Menu_SetYouTube">YouTubeに指定</sys:String>
     <sys:String x:Key="Menu_SetGoogle">Googleに指定</sys:String>
     <sys:String x:Key="Menu_SetAI">AIに指定</sys:String>
     <sys:String x:Key="Menu_SetGitHub">GitHubに指定</sys:String>
     <sys:String x:Key="Menu_SetChat">Chatに指定</sys:String>
-	<sys:String x:Key="Menu_SetTwitter">Twitter (X) に指定</sys:String>
+    <sys:String x:Key="Menu_SetTwitter">Twitter (X) に指定</sys:String>
+
+    <!-- Result Tabs -->
+    <sys:String x:Key="Tab_DefaultTitle">測定結果</sys:String>
+    <sys:String x:Key="Menu_TabClose">閉じる</sys:String>
+    <sys:String x:Key="Menu_TabCloseOthers">他のタブをすべて閉じる</sys:String>
+    <sys:String x:Key="Menu_TabCloseToRight">右側のタブを閉じる</sys:String>
+    <sys:String x:Key="Dlg_TabMeasuringCannotClose">測定中のタブは閉じる・クリアできません。先に測定を停止してください。</sys:String>
+    <sys:String x:Key="Dlg_CloseTabSaveTitle">測定結果の保存</sys:String>
+    <sys:String x:Key="Dlg_CloseTabSavePromptFmt">タブ「{0}」を閉じる前に、測定結果を保存しますか？</sys:String>
+    <sys:String x:Key="Dlg_SaveResultTitle">測定結果を JSON で保存</sys:String>
+    <sys:String x:Key="Dlg_LoadResultTitle">測定結果 (JSON) を読み込み</sys:String>
+    <sys:String x:Key="Dlg_JsonFilter">JSON ファイル (*.json)|*.json</sys:String>
+    <sys:String x:Key="Dlg_InvalidResultFormat">フォーマットが違います。MC2 Checker で保存された正しい JSON ファイルを選択してください。</sys:String>
+    <sys:String x:Key="Status_ResultSavedFmt">結果を保存しました: {0}</sys:String>
+    <sys:String x:Key="Status_ResultLoadedFmt">結果を読み込みました: {0} ({1} 件)</sys:String>
+    <sys:String x:Key="Log_ResultSavedFmt">測定結果を保存しました: {0} ({1} 件)</sys:String>
+    <sys:String x:Key="Log_ResultSaveErrFmt">結果保存エラー: {0}</sys:String>
+    <sys:String x:Key="Log_ResultLoadedFmt">測定結果を読み込みました: {0} ({1} 件)</sys:String>
+    <sys:String x:Key="Log_ResultLoadErrFmt">結果読込エラー (フォーマット不正): {0}</sys:String>
 
     <!-- DataGrid Columns -->
     <sys:String x:Key="Col_NodeName">ノード名</sys:String>
@@ -81,8 +117,8 @@
     <sys:String x:Key="Col_Response">応答</sys:String>
     <sys:String x:Key="Col_IPv6">IPv6</sys:String>
     <sys:String x:Key="Col_Details">詳細</sys:String>
-	
-	<!-- Logs, Status & Dialogs -->
+
+    <!-- Logs, Status & Dialogs -->
     <sys:String x:Key="Status_Ready">完了</sys:String>
     <sys:String x:Key="Status_Cancelled">中断されました</sys:String>
     <sys:String x:Key="Status_Cancelling">中断処理中...</sys:String>
@@ -101,7 +137,8 @@
     <sys:String x:Key="Status_YtSpeedNode">[速度測定] ({0}/{1}): {2}</sys:String>
     <sys:String x:Key="Status_YtRegionNode">[送中判定] ({0}/{1}): {2}</sys:String>
     <sys:String x:Key="Status_GoogleNode">Google 応答・速度計測中 ({0}/{1}): {2}</sys:String>
-    <sys:String x:Key="Status_ExportedFmt">結果を出力しました: {0}</sys:String>
+	<sys:String x:Key="Status_MihomoUpdated">mihomo.exe の更新が完了しました</sys:String>
+    <sys:String x:Key="Status_YtDlpUpdated">yt-dlp.exe の更新が完了しました</sys:String>
 
     <sys:String x:Key="Source_LocalYaml">ローカルYAML</sys:String>
     <sys:String x:Key="Source_Updated">最新更新</sys:String>
@@ -131,31 +168,30 @@
     <sys:String x:Key="Log_ExecErrorFmt">実行エラー: {0}</sys:String>
     <sys:String x:Key="Log_TotalTrafficMbFmt">{0} (合計受信データ量: {1:F1} MB)</sys:String>
     <sys:String x:Key="Log_TotalTrafficGbFmt">{0} (合計受信データ量: {1:F1} MB / {2:F2} GB)</sys:String>
-    <sys:String x:Key="Log_ExportedFmt">測定結果を出力しました: {0} ({1} 件)</sys:String>
-    <sys:String x:Key="Log_ExportErrorFmt">結果出力エラー: {0}</sys:String>
     <sys:String x:Key="Log_SpeedDoneFmt">完了 (平均 {0:F2} MB/s / 計 {1:F1} MB)</sys:String>
     <sys:String x:Key="Log_RegionDoneFmt">完了 ({0})</sys:String>
     <sys:String x:Key="Log_Timeout">タイムアウト</sys:String>
     <sys:String x:Key="Log_GoogleProbing">Google 各サービス応答 &amp; IP判定中...</sys:String>
+	<sys:String x:Key="Log_MihomoUpdated">mihomo.exe を最新バージョンへ更新しました。</sys:String>
+    <sys:String x:Key="Log_YtDlpUpdated">yt-dlp.exe を最新バージョンへ更新しました。</sys:String>
+	
     <sys:String x:Key="Detail_YtTimeout">動画DLタイムアウト / 応答不良</sys:String>
-
     <sys:String x:Key="Dlg_MissingSubUrl">サブスク URL を入力してください。</sys:String>
     <sys:String x:Key="Dlg_NoSubLoaded">先に「サブスク読込」を実行してください。</sys:String>
     <sys:String x:Key="Dlg_NoNodeSelected">表示中のノードから測定対象を 1 件以上選択してください。</sys:String>
     <sys:String x:Key="Dlg_MissingTargetUrl">テスト対象 URL を入力してください。</sys:String>
-    <sys:String x:Key="Dlg_NoResults">出力できる測定結果がありません。</sys:String>
     <sys:String x:Key="Dlg_SelectMihomo">mihomo.exe を選択</sys:String>
     <sys:String x:Key="Dlg_SelectYtDlp">yt-dlp.exe を選択</sys:String>
-    <sys:String x:Key="Dlg_ExportTitle">測定結果の出力</sys:String>
     <sys:String x:Key="Dlg_ExeFilter">実行ファイル (*.exe)|*.exe|すべてのファイル (*.*)|*.*</sys:String>
-    <sys:String x:Key="Dlg_ExportFilter">CSV ファイル (*.csv)|*.csv|テキスト ファイル (*.txt)|*.txt</sys:String>
+	<sys:String x:Key="Dlg_ClearLogTitle">ログのクリア</sys:String>
+    <sys:String x:Key="Dlg_ClearLogConfirm">ログをクリアしますか？</sys:String>
 
     <!-- Status Bar -->
     <sys:String x:Key="Status_Init">サブスクリプションを読み込んでください。</sys:String>
-	<sys:String x:Key="Log_UpdatingSub">サブスク更新ダウンロード中: {0}</sys:String>
-	<sys:String x:Key="Log_DownloadingSub">サブスクをダウンロード中: {0}</sys:String>
-	
-	<!-- Filter, Router, Telegram & Measurement Details -->
+    <sys:String x:Key="Log_UpdatingSub">サブスク更新ダウンロード中: {0}</sys:String>
+    <sys:String x:Key="Log_DownloadingSub">サブスクをダウンロード中: {0}</sys:String>
+
+    <!-- Filter, Router, Telegram & Measurement Details -->
     <sys:String x:Key="Label_FilterShowingFmt">表示中: {0} / {1} 件</sys:String>
 
     <sys:String x:Key="Status_RouterNoUrl">ルーターAPI URL未入力</sys:String>
@@ -225,28 +261,17 @@
     <sys:String x:Key="Status_TgFetchingMsgFmt">メッセージ取得中 ({0}/{1})...</sys:String>
     <sys:String x:Key="Status_TgDownloadingFmt">ダウンロード開始 (DC{0})...</sys:String>
 
-    <sys:String x:Key="Export_CsvHeader">#,ノード名,判定,地域,平均(MB/s),最大(MB/s),受信(MB),IPv4,IPv4応答(ms),IPv6,IPv6応答(ms),詳細</sys:String>
-    <sys:String x:Key="Export_TxtTitle"> MC2 Checker 測定結果レポート</sys:String>
-    <sys:String x:Key="Export_TxtDateFmt"> 出力日時 : {0}</sys:String>
-    <sys:String x:Key="Export_TxtModeFmt"> 測定モード: {0}</sys:String>
-    <sys:String x:Key="Export_TxtUrlFmt"> 対象URL  : {0}</sys:String>
-    <sys:String x:Key="Export_TxtSummaryFmt"> 集計結果 : {0}</sys:String>
-    <sys:String x:Key="Export_TxtCountFmt"> 出力件数 : {0} 件</sys:String>
-    <sys:String x:Key="Export_TxtAvgLabel">平均</sys:String>
-    <sys:String x:Key="Export_TxtPeakLabel">最大</sys:String>
-    <sys:String x:Key="Export_TxtRecvLabel">受信</sys:String>
-	
-	<!-- Twitter Speed Test -->
+    <!-- Twitter Speed Test -->
     <sys:String x:Key="Status_TwitterNode">Twitter 計測中 ({0}/{1}): {2}</sys:String>
     <sys:String x:Key="Log_TwitterProbing">X サイト・画像・動画 CDN を計測中...</sys:String>
-    <sys:String x:Key="Row_TwitterImg">  └ 画像 (pbs.twimg.com)</sys:String>
-    <sys:String x:Key="Row_TwitterVid">  └ 動画 (video.twimg.com)</sys:String>
+    <sys:String x:Key="Row_TwitterImg">└ 画像 (pbs.twimg.com)</sys:String>
+    <sys:String x:Key="Row_TwitterVid">└ 動画 (video.twimg.com)</sys:String>
     <sys:String x:Key="Detail_TwSiteOkFmt">[サイト] x.com (HTTP {0}) / TTFB {1:F0}ms</sys:String>
     <sys:String x:Key="Detail_TwSiteNgFmt">[サイト] HTTP {0} / 接続制限</sys:String>
     <sys:String x:Key="Detail_TwImgOkFmt">[画像] 3並列 / TTFB {0:F0}ms / DL {1:F2}s</sys:String>
     <sys:String x:Key="Detail_TwVidOkFmt">[動画] 3並列 / TTFB {0:F0}ms / DL {1:F2}s</sys:String>
-	
-	<!-- Real-time Status & yt-dlp Stages -->
+
+    <!-- Real-time Status & yt-dlp Stages -->
     <sys:String x:Key="Status_Measuring">計測中...</sys:String>
     <sys:String x:Key="Status_Waiting">待機中</sys:String>
     <sys:String x:Key="Stage_YtDlpStarting">yt-dlp 起動中...</sys:String>

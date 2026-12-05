@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
@@ -21,6 +22,7 @@ public sealed class AppSettings
     public string? DownloadProxy { get; set; }
     public string? RouterApiUrl { get; set; }
     public string? RouterSecret { get; set; }
+    public string Language { get; set; } = "ja";
     public double WindowWidth { get; set; }
     public double WindowHeight { get; set; }
     public double? WindowLeft { get; set; }
@@ -38,6 +40,9 @@ public sealed class AppSettings
     public string ResultFilterText { get; set; } = "";
     public string ResultExcludeText { get; set; } = "";
     public Dictionary<string, double> ResultColumnWidths { get; set; } = new();
+    public int UiUpdateIntervalMs { get; set; } = 500;
+    /// <summary>測定 IP モード: "IPV4", "IPV6", "DUAL"</summary>
+    public string MeasureIpMode { get; set; } = "IPV4";
     public string? TgApiId { get; set; }
     public string? TgApiHash { get; set; }
     public string? TgPhone { get; set; }
@@ -94,12 +99,23 @@ public sealed class SubscriptionProfile : INotifyPropertyChanged
     public DateTime? LastUpdated
     {
         get => _lastUpdated;
-        set => SetField(ref _lastUpdated, value);
+        set
+        {
+            if (SetField(ref _lastUpdated, value))
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LastUpdatedText)));
+        }
     }
 
     private bool _isSelected;
     [JsonIgnore]
-    public bool IsSelected { get => _isSelected; set => SetField(ref _isSelected, value); }
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set => SetField(ref _isSelected, value);
+    }
+
+    /// <summary>このプロファイルで選択されていたノード名のリスト（null は未記憶＝初期全選択）。</summary>
+    public List<string>? SelectedNodes { get; set; }
 
     private bool _isUpdating;
     [JsonIgnore]
@@ -119,6 +135,25 @@ public sealed class SubscriptionProfile : INotifyPropertyChanged
     public string ExpireText => ExpireUnix > 0
         ? DateTimeOffset.FromUnixTimeSeconds(ExpireUnix).ToLocalTime().ToString("yyyy-MM-dd")
         : "-";
+
+    [JsonIgnore]
+    public string LastUpdatedText => FormatRelativeTime(LastUpdated);
+
+    public void RefreshRelativeTime()
+        => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(LastUpdatedText)));
+
+    private static string FormatRelativeTime(DateTime? dt)
+    {
+        if (!dt.HasValue) return "";
+        var diff = DateTime.Now - dt.Value;
+        if (diff.TotalSeconds < 60)
+            return Services.LocalizationService.Get("Time_JustNow");
+        if (diff.TotalMinutes < 60)
+            return Services.LocalizationService.Format("Time_MinutesAgoFmt", (int)diff.TotalMinutes);
+        if (diff.TotalHours < 24)
+            return Services.LocalizationService.Format("Time_HoursAgoFmt", (int)diff.TotalHours);
+        return Services.LocalizationService.Format("Time_DaysAgoFmt", (int)diff.TotalDays);
+    }
 
     private void NotifyUsageChanged()
     {
@@ -194,7 +229,7 @@ public sealed class RouterProxyGroupItem : INotifyPropertyChanged
     public event PropertyChangedEventHandler? PropertyChanged;
 }
 
-/// <summary>リアルタイム更新対応の測定結果モデル。</summary>
+/// <summary>リアルタイム更新・JSON シリアライズ対応の測定結果モデル。</summary>
 public sealed class MeasureResult : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -207,8 +242,17 @@ public sealed class MeasureResult : INotifyPropertyChanged
         return true;
     }
 
-    public int Index { get; }
-    public int SubOrder { get; }
+    private bool _isSelected = true;
+    [JsonIgnore]
+    public bool IsSelected { get => _isSelected; set => SetField(ref _isSelected, value); }
+
+    [JsonIgnore]
+    public bool IsPrimaryRow => SubOrder == 0;
+
+    public int Index { get; set; }
+    public int SubOrder { get; set; }
+
+    [JsonIgnore]
     public string IndexText => SubOrder == 0 ? Index.ToString() : "";
 
     private string _node;
@@ -244,6 +288,7 @@ public sealed class MeasureResult : INotifyPropertyChanged
     private string _detail;
     public string Detail { get => _detail; set => SetField(ref _detail, value); }
 
+    [JsonConstructor]
     public MeasureResult(
         int Index,
         string Node,
@@ -273,4 +318,124 @@ public sealed class MeasureResult : INotifyPropertyChanged
         _detail = Detail;
         this.SubOrder = SubOrder;
     }
+}
+
+/// <summary>Chrome 風タブ 1 件分の測定結果コンテナ。</summary>
+public sealed class ResultTabItem : INotifyPropertyChanged
+{
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    private bool SetField<T>(ref T field, T value, [CallerMemberName] string? name = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value)) return false;
+        field = value;
+        if (name != null) PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+        return true;
+    }
+
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..12];
+
+    private string _title = "";
+    public string Title
+    {
+        get => _title;
+        set
+        {
+            if (SetField(ref _title, value))
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ToolTipText)));
+        }
+    }
+
+    private string _testModeTag = "";
+    public string TestModeTag { get => _testModeTag; set => SetField(ref _testModeTag, value); }
+
+    private string _targetUrl = "";
+    public string TargetUrl
+    {
+        get => _targetUrl;
+        set
+        {
+            if (SetField(ref _targetUrl, value))
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ToolTipText)));
+        }
+    }
+
+    private string _summary = "";
+    public string Summary
+    {
+        get => _summary;
+        set
+        {
+            if (SetField(ref _summary, value))
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ToolTipText)));
+        }
+    }
+
+    private DateTime _createdAt = DateTime.Now;
+    public DateTime CreatedAt
+    {
+        get => _createdAt;
+        set
+        {
+            if (SetField(ref _createdAt, value))
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(ToolTipText)));
+        }
+    }
+
+    public bool IsDefaultEmpty { get; set; }
+    public bool IsSaved { get; set; }
+
+    public ObservableCollection<MeasureResult> Results { get; } = new();
+
+    public string ToolTipText
+    {
+        get
+        {
+            var lines = new List<string> { Title };
+            if (!IsDefaultEmpty)
+            {
+                lines.Add($"{CreatedAt:yyyy-MM-dd HH:mm:ss}");
+                if (!string.IsNullOrWhiteSpace(TargetUrl)) lines.Add(TargetUrl);
+                if (!string.IsNullOrWhiteSpace(Summary)) lines.Add(Summary);
+            }
+            return string.Join(Environment.NewLine, lines);
+        }
+    }
+}
+
+/// <summary>JSON 保存・読み込み用の検証ヘッダー付きファイルモデル。</summary>
+public sealed class SavedResultFile
+{
+    public const string ExpectedFormat = "MC2CheckerResult";
+    public const int CurrentVersion = 1;
+
+    public string Format { get; set; } = ExpectedFormat;
+    public int Version { get; set; } = CurrentVersion;
+    public string Title { get; set; } = "";
+    public string TestModeTag { get; set; } = "";
+    public string TargetUrl { get; set; } = "";
+    public string Summary { get; set; } = "";
+    public DateTime SavedAt { get; set; } = DateTime.Now;
+    public List<MeasureResult> Results { get; set; } = new();
+}
+
+/// <summary>アプリ終了時・次回起動時のタブ状態復元用モデル。</summary>
+public sealed class SavedTabState
+{
+    public string Id { get; set; } = "";
+    public string Title { get; set; } = "";
+    public string TestModeTag { get; set; } = "";
+    public string TargetUrl { get; set; } = "";
+    public string Summary { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.Now;
+    public bool IsDefaultEmpty { get; set; }
+    public bool IsSaved { get; set; }
+    public List<MeasureResult> Results { get; set; } = new();
+}
+
+/// <summary>全タブのセッション保存コンテナ。</summary>
+public sealed class TabsSessionData
+{
+    public string? ActiveTabId { get; set; }
+    public List<SavedTabState> Tabs { get; set; } = new();
 }

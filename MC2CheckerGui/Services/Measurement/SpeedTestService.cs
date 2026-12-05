@@ -43,7 +43,7 @@ public static class SpeedTestService
             warmupSec: 0.45,
             hardTimeoutSec: 8.0,
             minValidBytes: 65536,
-            monitorIntervalMs: 200,
+            monitorIntervalMs: SettingsService.UiUpdateIntervalMs,
             ct,
             onProgress: onProgress).ConfigureAwait(false);
 
@@ -76,12 +76,12 @@ public static class SpeedTestService
         if (site.Ok) onSiteProgress?.Invoke(site.AvgMbs, site.PeakMbs, site.TotalMb);
 
         var imgBurst = await MeasurementPatterns.MeasureHttpBurstAsync(
-            speedClient, TwitterImgUrls, 4L * 1024 * 1024, 1.3, 0.25, 3.5, 1024, 200,
+            speedClient, TwitterImgUrls, 4L * 1024 * 1024, 1.3, 0.25, 3.5, 1024, SettingsService.UiUpdateIntervalMs,
             ct, apiClient, localApiPort, nodeName, onImgProgress).ConfigureAwait(false);
         var img = ToTwitterMetric(imgBurst, "Detail_TwImgOkFmt");
 
         var vidBurst = await MeasurementPatterns.MeasureHttpBurstAsync(
-            speedClient, vidUrls, 6L * 1024 * 1024, 1.5, 0.30, 3.5, 1024, 200,
+            speedClient, vidUrls, 6L * 1024 * 1024, 1.5, 0.30, 3.5, 1024, SettingsService.UiUpdateIntervalMs,
             ct, apiClient, localApiPort, nodeName, onVidProgress).ConfigureAwait(false);
         var vid = ToTwitterMetric(vidBurst, "Detail_TwVidOkFmt");
 
@@ -109,6 +109,7 @@ public static class SpeedTestService
         long totalBytes = 0;
         long prevBytes = 0;
         double prevSec = 0;
+        double lastUiSec = 0;
         double peakMbs = 0;
         double latencySec = 0;
         string ipVer = "IPv4";
@@ -149,7 +150,11 @@ public static class SpeedTestService
                     {
                         double sample = (db / dt) / 1048576.0;
                         if (sample > peakMbs) peakMbs = sample;
-                        onProgress?.Invoke(sample, totalBytes / 1048576.0);
+                        if ((curSec - lastUiSec) * 1000.0 >= SettingsService.UiUpdateIntervalMs)
+                        {
+                            onProgress?.Invoke(sample, totalBytes / 1048576.0);
+                            lastUiSec = curSec;
+                        }
                     }
                     prevBytes = totalBytes;
                     prevSec = curSec;
@@ -276,6 +281,7 @@ public static class SpeedTestService
         long dlStartTs = 0;
         long prevBytes = 0;
         double prevTime = 0;
+        double lastUiTime = 0;
         double measuredPeakMbs = 0;
 
         try
@@ -310,7 +316,11 @@ public static class SpeedTestService
                     {
                         double instantMbs = (deltaBytes / 1048576.0) / dt;
                         if (instantMbs > measuredPeakMbs) measuredPeakMbs = instantMbs;
-                        onProgress?.Invoke(instantMbs, curBytes / 1048576.0, elapsed);
+                        if ((elapsed - lastUiTime) * 1000.0 >= SettingsService.UiUpdateIntervalMs)
+                        {
+                            onProgress?.Invoke(instantMbs, curBytes / 1048576.0, elapsed);
+                            lastUiTime = elapsed;
+                        }
                     }
                     prevBytes = curBytes;
                     prevTime = elapsed;
