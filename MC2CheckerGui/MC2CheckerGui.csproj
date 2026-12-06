@@ -9,8 +9,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
-  <!-- 発行（Publish）時のみ単一ファイル・自己完結設定を適用する -->
-  <PropertyGroup Condition="'$(PublishProtocol)' != '' or '$(IsPublishable)' == 'true' and '$(BuildingInsideVisualStudio)' != 'true'">
+  <!-- 発行（Publish）時のみ単一ファイル・自己完結設定を適用 -->
+  <PropertyGroup Condition="'$(PublishProtocol)' != '' or ('$(IsPublishable)' == 'true' and '$(BuildingInsideVisualStudio)' != 'true')">
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
@@ -22,18 +22,11 @@
 
   <ItemGroup>
     <None Remove="MC2CheckerGui.ico" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <PackageReference Include="WTelegramClient" Version="4.4.12" />
-  </ItemGroup>
-
-  <ItemGroup>
     <Resource Include="MC2CheckerGui.ico" />
   </ItemGroup>
 
   <ItemGroup>
-    <Folder Include="Resources\" />
+    <PackageReference Include="WTelegramClient" Version="4.4.12" />
   </ItemGroup>
 
 </Project>

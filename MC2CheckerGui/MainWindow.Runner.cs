@@ -6,310 +6,30 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Input;
 
 namespace MC2CheckerGui;
 
-/// <summary>サブスクリプション管理・プロファイルカード操作・各テストモードの実行制御。</summary>
+/// <summary>各テストモードの非同期測定ランナー（並列疎通・速度テスト）。</summary>
 public partial class MainWindow
 {
-    /// <summary>新規プロファイルを URL からインポートする（URL は即クリアしログにも出力しない）。</summary>
-    private async void BtnLoadSub_Click(object sender, RoutedEventArgs e)
-    {
-        var subUrl = TxtSubUrl.Text.Trim();
-        if (string.IsNullOrEmpty(subUrl))
-        {
-            if (_activeProfile != null)
-            {
-                await ActivateProfileAsync(_activeProfile, forceUpdate: false);
-                return;
-            }
-            WindowCenteredDialog.Show(this, LocalizationService.Get("Dlg_MissingSubUrl"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        TxtSubUrl.Clear();
-
-        var existing = _profiles.FirstOrDefault(p => string.Equals(p.Url, subUrl, StringComparison.Ordinal));
-        if (existing != null)
-        {
-            await ActivateProfileAsync(existing, forceUpdate: true);
-            return;
-        }
-
-        var profile = new SubscriptionProfile
-        {
-            Name = $"Profile {_profiles.Count + 1}",
-            Url = subUrl
-        };
-        _profiles.Add(profile);
-        await ActivateProfileAsync(profile, forceUpdate: true);
-    }
-
-    /// <summary>保存されているすべてのプロファイルを一括更新する。</summary>
-    private async void BtnUpdateSub_Click(object sender, RoutedEventArgs e)
-    {
-        if (_profiles.Count == 0)
-        {
-            WindowCenteredDialog.Show(this, LocalizationService.Get("Dlg_MissingSubUrl"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        SetUiBusy(true);
-        try
-        {
-            Directory.CreateDirectory(SettingsService.YamlCacheDir);
-            foreach (var profile in _profiles.ToList())
-            {
-                await UpdateSingleProfileFileAsync(profile);
-            }
-            SaveSettings();
-
-            if (_activeProfile != null && _profiles.Contains(_activeProfile))
-            {
-                await LoadProfileIntoMihomoAsync(_activeProfile, loadedFromCache: false, isUpdate: true);
-            }
-        }
-        catch (Exception ex)
-        {
-            LblStatus.Content = LocalizationService.Get("Status_LoadError");
-            AppendLog(LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message));
-            WindowCenteredDialog.Show(this, LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-        finally
-        {
-            SetUiBusy(false);
-            UpdateSelectedCount();
-        }
-    }
-
-    /// <summary>プロファイルカードクリックでアクティブ切替＆ノード読込。</summary>
-    private async void ProfileCard_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
-    {
-        if (_isBusy) return;
-        if (sender is FrameworkElement { DataContext: SubscriptionProfile profile })
-        {
-            await ActivateProfileAsync(profile, forceUpdate: false);
-        }
-    }
-
-    /// <summary>カード右側の回転アイコンクリックで対象プロファイルのみ更新。</summary>
-    private async void ProfileCardUpdate_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        if (_isBusy) return;
-
-        SubscriptionProfile? profile = sender switch
-        {
-            MenuItem { CommandParameter: SubscriptionProfile p } => p,
-            Button { CommandParameter: SubscriptionProfile p } => p,
-            FrameworkElement { DataContext: SubscriptionProfile p } => p,
-            _ => null
-        };
-        if (profile == null) return;
-
-        SetUiBusy(true);
-        try
-        {
-            await UpdateSingleProfileFileAsync(profile);
-            SaveSettings();
-            if (ReferenceEquals(profile, _activeProfile))
-            {
-                await LoadProfileIntoMihomoAsync(profile, loadedFromCache: false, isUpdate: true);
-            }
-        }
-        catch (Exception ex)
-        {
-            LblStatus.Content = LocalizationService.Get("Status_LoadError");
-            AppendLog(LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message));
-            WindowCenteredDialog.Show(this, LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-        finally
-        {
-            SetUiBusy(false);
-            UpdateSelectedCount();
-        }
-    }
-
-    /// <summary>右クリックメニューからプロファイルを削除する。</summary>
-    private void ProfileCardDelete_Click(object sender, RoutedEventArgs e)
-    {
-        e.Handled = true;
-        if (_isBusy) return;
-        if (sender is MenuItem { CommandParameter: SubscriptionProfile profile })
-        {
-            bool wasActive = ReferenceEquals(profile, _activeProfile);
-            _profiles.Remove(profile);
-            if (wasActive)
-            {
-                _activeProfile = null;
-                _mihomo.Stop();
-                foreach (var old in _nodes) old.PropertyChanged -= NodeItem_PropertyChanged;
-                _nodes.Clear();
-                _nodesView?.Refresh();
-                UpdateSelectedCount();
-            }
-            SaveSettings();
-        }
-    }
-
-    private async Task ActivateProfileAsync(SubscriptionProfile profile, bool forceUpdate)
-    {
-        SetUiBusy(true);
-        try
-        {
-            foreach (var p in _profiles) p.IsSelected = ReferenceEquals(p, profile);
-            _activeProfile = profile;
-
-            Directory.CreateDirectory(SettingsService.YamlCacheDir);
-            var cachedYamlPath = SettingsService.GetCachedYamlPath(profile.Url);
-            bool loadedFromCache = !forceUpdate && File.Exists(cachedYamlPath);
-
-            if (!loadedFromCache)
-            {
-                await UpdateSingleProfileFileAsync(profile);
-            }
-
-            SaveSettings();
-            await LoadProfileIntoMihomoAsync(profile, loadedFromCache, isUpdate: forceUpdate);
-        }
-        catch (Exception ex)
-        {
-            _mihomo.Stop();
-            LblStatus.Content = LocalizationService.Get("Status_LoadError");
-            AppendLog(LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message));
-            WindowCenteredDialog.Show(this, LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-        finally
-        {
-            SetUiBusy(false);
-            UpdateSelectedCount();
-        }
-    }
-
-    private async Task UpdateSingleProfileFileAsync(SubscriptionProfile profile)
-    {
-        profile.IsUpdating = true;
-        try
-        {
-            Directory.CreateDirectory(SettingsService.YamlCacheDir);
-            LblStatus.Content = LocalizationService.Get("Status_UpdatingSub");
-            AppendLog(LocalizationService.Format("Log_DownloadSubscription", profile.Name));
-
-            var dl = await LocalMihomoService.DownloadSubscriptionAsync(profile.Url);
-            if (!string.IsNullOrWhiteSpace(dl.ProfileName)) profile.Name = dl.ProfileName;
-            profile.UploadBytes = dl.UploadBytes;
-            profile.DownloadBytes = dl.DownloadBytes;
-            profile.TotalBytes = dl.TotalBytes;
-            profile.ExpireUnix = dl.ExpireUnix;
-            profile.LastUpdated = DateTime.Now;
-
-            var cachedYamlPath = SettingsService.GetCachedYamlPath(profile.Url);
-            await File.WriteAllBytesAsync(cachedYamlPath, dl.Content);
-            AppendLog(LocalizationService.Format("Log_SubscriptionDownloaded", profile.Name, dl.Content.Length / 1024.0));
-        }
-        finally
-        {
-            profile.IsUpdating = false;
-        }
-    }
-
-    private async Task LoadProfileIntoMihomoAsync(SubscriptionProfile profile, bool loadedFromCache, bool isUpdate)
-    {
-        foreach (var old in _nodes) old.PropertyChanged -= NodeItem_PropertyChanged;
-        _nodes.Clear();
-        UpdateSelectedCount();
-
-        var mihomoPath = ToolDownloadService.ResolveExecutablePath(TxtMihomoPath.Text.Trim());
-        if (mihomoPath == null)
-        {
-            AppendLog(LocalizationService.Get("Log_AutoDownloadMihomo"));
-            mihomoPath = await ToolDownloadService.DownloadLatestMihomoAsync(
-                s => Dispatcher.InvokeAsync(() => LblStatus.Content = s).Task,
-                l => Dispatcher.InvokeAsync(() => AppendLog(l)).Task,
-                CancellationToken.None);
-            TxtMihomoPath.Text = mihomoPath;
-            RefreshToolsUpdatedDisplay();
-        }
-
-        var cachedYamlPath = SettingsService.GetCachedYamlPath(profile.Url);
-        byte[] subBytes = await File.ReadAllBytesAsync(cachedYamlPath);
-        if (loadedFromCache)
-        {
-            var lastWrite = File.GetLastWriteTime(cachedYamlPath);
-            if (!profile.LastUpdated.HasValue) profile.LastUpdated = lastWrite;
-            LblStatus.Content = LocalizationService.Get("Status_LoadingLocalYaml");
-            AppendLog(LocalizationService.Format("Log_LocalYamlLoaded",
-                profile.Name, subBytes.Length / 1024.0, $"{lastWrite:yyyy-MM-dd HH:mm:ss}"));
-        }
-
-        LblStatus.Content = LocalizationService.Get("Status_StartingMihomo");
-        var rawNodes = await _mihomo.StartAndFetchNodesAsync(mihomoPath, subBytes, TimeSpan.FromSeconds(10));
-
-        int candidateCount = 0, excludedCount = 0;
-        var builtNodes = new List<NodeItem>(rawNodes.Count);
-        foreach (var name in rawNodes)
-        {
-            if (name is "DIRECT" or "REJECT" or "GLOBAL") continue;
-            candidateCount++;
-            if (RegionMatcher.IsExcludedInfoNode(name))
-            {
-                excludedCount++;
-                continue;
-            }
-            builtNodes.Add(new NodeItem(builtNodes.Count + 1, name, isSelected: true));
-        }
-
-        var savedSet = profile.SelectedNodes != null
-            ? new System.Collections.Generic.HashSet<string>(profile.SelectedNodes, StringComparer.Ordinal)
-            : null;
-
-        _suppressSelectionUpdate = true;
-        foreach (var n in _nodes) n.PropertyChanged -= NodeItem_PropertyChanged;
-        _nodes.Clear();
-        foreach (var item in builtNodes)
-        {
-            item.IsSelected = savedSet == null || savedSet.Contains(item.Name);
-            item.PropertyChanged += NodeItem_PropertyChanged;
-            _nodes.Add(item);
-        }
-        _suppressSelectionUpdate = false;
-        SyncActiveProfileSelectedNodes();
-        _nodesView?.Refresh();
-        SyncAllResultsFromNodeList();
-        SyncNodeIpv6BadgesFromResults();
-
-        if (ActiveResults.Count > 0 &&
-            (!string.IsNullOrWhiteSpace(TxtResultFilter?.Text) || !string.IsNullOrWhiteSpace(TxtResultExclude?.Text)))
-        {
-            FlushResultFilterAndSyncSelection();
-        }
-
-        var sourceLabel = LocalizationService.Get(loadedFromCache ? "Source_LocalYaml" : (isUpdate ? "Source_Updated" : "Source_Downloaded"));
-        LblStatus.Content = LocalizationService.Format("Status_LoadedFmt", sourceLabel, _nodes.Count);
-        AppendLog(LocalizationService.Format("Log_NodesLoaded", $"{profile.Name} / {sourceLabel}", candidateCount - excludedCount, excludedCount));
-    }
-
     private async void BtnStart_Click(object sender, RoutedEventArgs e)
     {
         if (!_mihomo.IsRunning)
         {
-            WindowCenteredDialog.Show(this, LocalizationService.Get("Dlg_NoSubLoaded"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
+            WindowCenteredDialog.Show(this, LocalizationService.Get("Dlg_NoSubLoaded"), LocalizationService.Get("Title_Info"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
         var targetNodes = GetVisibleNodes().Where(n => n.IsSelected).Select(n => (n.Index, n.Name)).ToList();
         if (targetNodes.Count == 0)
         {
-            WindowCenteredDialog.Show(this, LocalizationService.Get("Dlg_NoNodeSelected"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
+            WindowCenteredDialog.Show(this, LocalizationService.Get("Dlg_NoNodeSelected"), LocalizationService.Get("Title_Info"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -320,7 +40,7 @@ public partial class MainWindow
 
         if (mode is "YT_BOTH" or "GITHUB" or "CLOUDFLARE" or "CUSTOM_URL" && string.IsNullOrEmpty(targetUrl))
         {
-            WindowCenteredDialog.Show(this, LocalizationService.Get("Dlg_MissingTargetUrl"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
+            WindowCenteredDialog.Show(this, LocalizationService.Get("Dlg_MissingTargetUrl"), LocalizationService.Get("Title_Info"), MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -328,7 +48,8 @@ public partial class MainWindow
         _runningTab = runTab;
 
         SetRunningState(true);
-        _pauseEvent.Set();
+        _pauseGate.Resume();
+        _cts?.Dispose();
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
 
@@ -337,15 +58,16 @@ public partial class MainWindow
             string? ytdlpPath = null;
             if (mode == "YT_BOTH")
             {
-                ytdlpPath = ToolDownloadService.ResolveYtDlpExecutablePath(TxtYtDlpPath.Text.Trim());
+                ytdlpPath = ToolDownloadService.ResolveYtDlpPath(ResolveToolInputPath(TxtYtDlpPath.Text));
                 if (ytdlpPath == null)
                 {
                     AppendLog(LocalizationService.Get("Log_AutoDownloadYtDlp"));
-                    ytdlpPath = await ToolDownloadService.DownloadLatestYtDlpAsync(
-                        s => Dispatcher.InvokeAsync(() => LblStatus.Content = s).Task,
-                        l => Dispatcher.InvokeAsync(() => AppendLog(l)).Task,
+                    ytdlpPath = await DownloadToolWithLogProgressAsync(
+                        "yt-dlp.exe",
+                        (token, progress) => ToolDownloadService.DownloadLatestYtDlpAsync(
+                            s => Dispatcher.InvokeAsync(() => LblStatus.Content = s).Task, token, progress),
                         ct);
-                    TxtYtDlpPath.Text = ytdlpPath;
+                    TxtYtDlpPath.Text = ToDisplayToolPath(ytdlpPath);
                     RefreshToolsUpdatedDisplay();
                 }
             }
@@ -419,13 +141,13 @@ public partial class MainWindow
         {
             var tasks = targetNodes.Select(async item =>
             {
-                await Task.Run(() => _pauseEvent.Wait(ct), ct);
+                await _pauseGate.WaitAsync(ct);
                 await sem.WaitAsync(ct);
                 if (!slotQueue.TryDequeue(out int slot)) slot = 0;
 
                 try
                 {
-                    await Task.Run(() => _pauseEvent.Wait(ct), ct);
+                    await _pauseGate.WaitAsync(ct);
                     ct.ThrowIfCancellationRequested();
                     string groupName = $"{LocalMihomoService.TestGroupName}_{slot}";
                     if (!await LocalMihomoService.SwitchNodeAsync(api, groupName, item.Name, ct))
@@ -521,7 +243,7 @@ public partial class MainWindow
 
         for (int i = 0; i < targetNodes.Count; i++)
         {
-            await Task.Run(() => _pauseEvent.Wait(ct), ct);
+            await _pauseGate.WaitAsync(ct);
             ct.ThrowIfCancellationRequested();
             var (nodeIndex, node) = targetNodes[i];
             LblStatus.Content = LocalizationService.Format("Status_TestingNode", i + 1, targetNodes.Count, node);
@@ -544,7 +266,8 @@ public partial class MainWindow
             {
                 activeTimerRow = targetRow;
                 activeBaseDetail = baseDetail;
-                targetRow?.Detail = $"{baseDetail} ({(int)Math.Round(Stopwatch.GetElapsedTime(nodeStartTs).TotalSeconds)}s)";
+                if (targetRow != null)
+                    targetRow.Detail = $"{baseDetail} ({(int)Math.Round(Stopwatch.GetElapsedTime(nodeStartTs).TotalSeconds)}s)";
             }
 
             var elapsedTimerTask = Task.Run(async () =>
@@ -566,7 +289,7 @@ public partial class MainWindow
                     }
                 }
                 catch { }
-            }, timerCts.Token);
+            }, CancellationToken.None);
 
             try
             {
@@ -954,13 +677,5 @@ public partial class MainWindow
         row.PeakSpeed = metric.Ok && metric.PeakMbs > 0 ? metric.PeakMbs : null;
         row.TotalMb = metric.Ok && metric.TotalMb > 0 ? metric.TotalMb : null;
         row.Detail = metric.Detail;
-    }
-    private void RefreshSortCacheIfNeeded()
-    {
-        if (_resultsView is ListCollectionView { CustomSort: ResultComparer comparer } view)
-        {
-            comparer.RebuildCache();
-            view.Refresh();
-        }
     }
 }
