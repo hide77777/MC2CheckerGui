@@ -1,6 +1,6 @@
-﻿using System;
+﻿using MC2CheckerGui.Models;
+using System;
 using System.Collections.Generic;
-using MC2CheckerGui.Models;
 
 namespace MC2CheckerGui.Helpers;
 

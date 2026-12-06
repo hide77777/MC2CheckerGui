@@ -1,4 +1,7 @@
-﻿using System;
+﻿using MC2CheckerGui.Helpers;
+using MC2CheckerGui.Models;
+using MC2CheckerGui.Services;
+using System;
 using System.Collections.ObjectModel;
 using System.Linq;
 using System.Net;
@@ -7,9 +10,6 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using MC2CheckerGui.Helpers;
-using MC2CheckerGui.Models;
-using MC2CheckerGui.Services;
 
 namespace MC2CheckerGui;
 
@@ -20,7 +20,7 @@ public partial class MainWindow
     private static readonly SolidColorBrush DialogInputBgBrush = CreateFrozenBrush(45, 45, 48);
     private static readonly SolidColorBrush DialogBorderBrush = CreateFrozenBrush(85, 85, 92);
 
-    private readonly ObservableCollection<RouterProxyGroupItem> _routerGroups = new();
+    private readonly ObservableCollection<RouterProxyGroupItem> _routerGroups = [];
     private bool _isLoadingRouterGroups;
 
     private static SolidColorBrush CreateFrozenBrush(byte r, byte g, byte b)

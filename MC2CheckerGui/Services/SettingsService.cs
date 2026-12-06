@@ -1,4 +1,5 @@
-﻿using System;
+﻿using MC2CheckerGui.Models;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -6,7 +7,6 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using MC2CheckerGui.Models;
 
 namespace MC2CheckerGui.Services;
 
@@ -20,9 +20,13 @@ public static class SettingsService
     public static readonly string TabsSessionPath = Path.Combine(AppContext.BaseDirectory, "tabs_session.json");
     public static readonly string TgSessionPath = Path.Combine(ToolsDir, "tg_session.dat");
     public static readonly string TgConfigPath = Path.Combine(ToolsDir, "tg_config.json");
-    
+
     /// <summary>UI のリアルタイム数値更新間隔（ミリ秒）。全測定・ダウンロード進捗から参照される。</summary>
     public static int UiUpdateIntervalMs { get; set; } = 500;
+
+    public static int MeasureTimeoutMs { get; set; } = 5000;
+    public static int YellowThresholdMs { get; set; } = 400;
+    public static int RedThresholdMs { get; set; } = 800;
 
     /// <summary>測定 IP モード（"IPV4" / "IPV6" / "DUAL"）。全測定処理から参照される。</summary>
     public static string MeasureIpMode { get; set; } = "IPV4";

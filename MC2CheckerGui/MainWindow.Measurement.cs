@@ -32,7 +32,7 @@ public partial class MainWindow
                 await ActivateProfileAsync(_activeProfile, forceUpdate: false);
                 return;
             }
-            WindowCenteredDialog.Show(this,LocalizationService.Get("Dlg_MissingSubUrl"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
+            WindowCenteredDialog.Show(this, LocalizationService.Get("Dlg_MissingSubUrl"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -59,7 +59,7 @@ public partial class MainWindow
     {
         if (_profiles.Count == 0)
         {
-            WindowCenteredDialog.Show(this,LocalizationService.Get("Dlg_MissingSubUrl"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
+            WindowCenteredDialog.Show(this, LocalizationService.Get("Dlg_MissingSubUrl"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -82,7 +82,7 @@ public partial class MainWindow
         {
             LblStatus.Content = LocalizationService.Get("Status_LoadError");
             AppendLog(LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message));
-            WindowCenteredDialog.Show(this,LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            WindowCenteredDialog.Show(this, LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -130,7 +130,7 @@ public partial class MainWindow
         {
             LblStatus.Content = LocalizationService.Get("Status_LoadError");
             AppendLog(LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message));
-            WindowCenteredDialog.Show(this,LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            WindowCenteredDialog.Show(this, LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -186,7 +186,7 @@ public partial class MainWindow
             _mihomo.Stop();
             LblStatus.Content = LocalizationService.Get("Status_LoadError");
             AppendLog(LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message));
-            WindowCenteredDialog.Show(this,LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            WindowCenteredDialog.Show(this, LocalizationService.Format("Log_SubLoadErrorFmt", ex.Message), "Error", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -302,14 +302,14 @@ public partial class MainWindow
     {
         if (!_mihomo.IsRunning)
         {
-            WindowCenteredDialog.Show(this,LocalizationService.Get("Dlg_NoSubLoaded"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
+            WindowCenteredDialog.Show(this, LocalizationService.Get("Dlg_NoSubLoaded"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
         var targetNodes = GetVisibleNodes().Where(n => n.IsSelected).Select(n => (n.Index, n.Name)).ToList();
         if (targetNodes.Count == 0)
         {
-            WindowCenteredDialog.Show(this,LocalizationService.Get("Dlg_NoNodeSelected"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
+            WindowCenteredDialog.Show(this, LocalizationService.Get("Dlg_NoNodeSelected"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -320,7 +320,7 @@ public partial class MainWindow
 
         if (mode is "YT_BOTH" or "GITHUB" or "CLOUDFLARE" or "CUSTOM_URL" && string.IsNullOrEmpty(targetUrl))
         {
-            WindowCenteredDialog.Show(this,LocalizationService.Get("Dlg_MissingTargetUrl"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
+            WindowCenteredDialog.Show(this, LocalizationService.Get("Dlg_MissingTargetUrl"), "Info", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
@@ -363,6 +363,19 @@ public partial class MainWindow
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
+            string statusMeasuring = LocalizationService.Get("Status_Measuring");
+            string statusWaiting = LocalizationService.Get("Status_Waiting");
+            string statusCancelled = LocalizationService.Get("Status_RowCancelled");
+
+            foreach (var r in runTab.Results)
+            {
+                if (r.Status == statusMeasuring || r.Status == statusWaiting)
+                {
+                    r.Status = "-";
+                    r.Detail = statusCancelled;
+                }
+            }
+
             LblStatus.Content = LocalizationService.Get("Status_Cancelled");
             AppendLog(FormatCompletionLog(LocalizationService.Get("Log_CancelledByUser"), runTab.Results));
         }
@@ -393,8 +406,9 @@ public partial class MainWindow
         const int concurrency = LocalMihomoService.RegionCheckConcurrency;
         AppendLog(LocalizationService.Format("Log_ParallelRunningFmt", concurrency, modeLabel));
 
+        double timeoutSec = Math.Max(0.5, SettingsService.MeasureTimeoutMs / 1000.0);
         var workerClients = Enumerable.Range(0, concurrency)
-            .Select(w => LocalMihomoService.CreateProxyHttpClient(4.5, LocalMihomoService.LocalProxyPort + 1 + w))
+            .Select(w => LocalMihomoService.CreateProxyHttpClient(timeoutSec, LocalMihomoService.LocalProxyPort + 1 + w))
             .ToArray();
 
         var slotQueue = new ConcurrentQueue<int>(Enumerable.Range(0, concurrency));
@@ -497,7 +511,8 @@ public partial class MainWindow
         TelegramConfig? tgConfig = mode == "TELEGRAM" ? LoadOrPromptTelegramConfig() : null;
         if (mode == "TELEGRAM" && tgConfig == null) return;
 
-        using var checkClient = LocalMihomoService.CreateProxyHttpClient(4.5);
+        double timeoutSec = Math.Max(0.5, SettingsService.MeasureTimeoutMs / 1000.0);
+        using var checkClient = LocalMihomoService.CreateProxyHttpClient(timeoutSec);
         using var speedClient = LocalMihomoService.CreateProxyHttpClient(MeasurementPatterns.DirectMaxTimeSeconds + 2);
 
         int okCount = 0, ngOrCnCount = 0, deadCount = 0, speedOkCount = 0;
@@ -529,8 +544,7 @@ public partial class MainWindow
             {
                 activeTimerRow = targetRow;
                 activeBaseDetail = baseDetail;
-                if (targetRow != null)
-                    targetRow.Detail = $"{baseDetail} ({(int)Math.Round(Stopwatch.GetElapsedTime(nodeStartTs).TotalSeconds)}s)";
+                targetRow?.Detail = $"{baseDetail} ({(int)Math.Round(Stopwatch.GetElapsedTime(nodeStartTs).TotalSeconds)}s)";
             }
 
             var elapsedTimerTask = Task.Run(async () =>

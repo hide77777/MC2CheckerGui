@@ -1,4 +1,8 @@
-﻿using System;
+﻿using MC2CheckerGui.Helpers;
+using MC2CheckerGui.Models;
+using MC2CheckerGui.Services;
+using Microsoft.Win32;
+using System;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
@@ -6,22 +10,22 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
-using MC2CheckerGui.Helpers;
-using MC2CheckerGui.Models;
-using MC2CheckerGui.Services;
-using Microsoft.Win32;
+using System.Windows.Media;
 
 namespace MC2CheckerGui;
 
 /// <summary>Chrome 風の測定結果タブ管理・セッション復元・JSON 保存/読込処理。</summary>
 public partial class MainWindow
 {
-    private readonly ObservableCollection<ResultTabItem> _resultTabs = new();
-    private readonly ObservableCollection<MeasureResult> _emptyResults = new();
+    private readonly ObservableCollection<ResultTabItem> _resultTabs = [];
+    private readonly ObservableCollection<MeasureResult> _emptyResults = [];
 
     private ResultTabItem? _activeResultTab;
     private ResultTabItem? _runningTab;
     private bool _suppressTabSelectionChanged;
+    private Point _tabDragStartPoint;
+    private ResultTabItem? _draggingTab;
+    private bool _isDraggingTab;
 
     private ObservableCollection<MeasureResult> ActiveResults => _activeResultTab?.Results ?? _emptyResults;
 
@@ -121,6 +125,7 @@ public partial class MainWindow
         }
 
         SwitchActiveResultTab(tab);
+        UpdateResultIpColumnsVisibility(SettingsService.MeasureIpMode);
         TabScrollViewer?.ScrollToRightEnd();
         SaveTabsSession();
         return tab;
@@ -139,8 +144,7 @@ public partial class MainWindow
     {
         if (tab == null) return;
 
-        if (_activeResultTab != null)
-            _activeResultTab.Results.CollectionChanged -= Results_CollectionChanged;
+        _activeResultTab?.Results.CollectionChanged -= Results_CollectionChanged;
 
         ResetResultFilterCache();
 
@@ -163,6 +167,7 @@ public partial class MainWindow
 
         ReapplyCurrentSort();
         LblSummary.Content = tab.Summary;
+        UpdateResultIpColumnsVisibility();
 
         if (ActiveResults.Count > 0 &&
             (!string.IsNullOrWhiteSpace(TxtResultFilter?.Text) || !string.IsNullOrWhiteSpace(TxtResultExclude?.Text)))
@@ -184,7 +189,7 @@ public partial class MainWindow
         var session = new TabsSessionData
         {
             ActiveTabId = _activeResultTab?.Id,
-            Tabs = _resultTabs.Select(t => new SavedTabState
+            Tabs = [.. _resultTabs.Select(t => new SavedTabState
             {
                 Id = t.Id,
                 Title = t.Title,
@@ -194,8 +199,8 @@ public partial class MainWindow
                 CreatedAt = t.CreatedAt,
                 IsDefaultEmpty = t.IsDefaultEmpty,
                 IsSaved = t.IsSaved,
-                Results = t.Results.ToList()
-            }).ToList()
+                Results = [.. t.Results]
+            })]
         };
 
         SettingsService.SaveTabsSession(session);
@@ -219,15 +224,90 @@ public partial class MainWindow
         e.Handled = true;
     }
 
-    /// <summary>タブ上のマウスホイールボタン押下で閉じる（Chrome と同じ動作）。</summary>
+    /// <summary>タブ上のマウス押下処理（中クリックで閉じる／左ドラッグ準備）。</summary>
     private void ResultTab_PreviewMouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ChangedButton == MouseButton.Middle &&
-            sender is FrameworkElement { DataContext: ResultTabItem tab })
+        if (sender is not FrameworkElement { DataContext: ResultTabItem tab }) return;
+
+        if (e.ChangedButton == MouseButton.Middle)
         {
             e.Handled = true;
             CloseTabWithPrompt(tab);
+            return;
         }
+
+        if (e.ChangedButton == MouseButton.Left && _resultTabs.Count > 1)
+        {
+            // 右端の「✕」ボタン上のクリックはドラッグ対象外にする
+            DependencyObject? dep = e.OriginalSource as DependencyObject;
+            while (dep != null && !ReferenceEquals(dep, sender))
+            {
+                if (dep is Button) return;
+                dep = VisualTreeHelper.GetParent(dep);
+            }
+
+            _tabDragStartPoint = e.GetPosition(ListResultTabs);
+            _draggingTab = tab;
+            _isDraggingTab = false;
+        }
+    }
+
+    /// <summary>タブの左右ドラッグ移動によるリアルタイム並べ替え。</summary>
+    private void ResultTab_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_draggingTab == null || e.LeftButton != MouseButtonState.Pressed) return;
+
+        Point pos = e.GetPosition(ListResultTabs);
+        if (!_isDraggingTab)
+        {
+            if (Math.Abs(pos.X - _tabDragStartPoint.X) < SystemParameters.MinimumHorizontalDragDistance)
+                return;
+
+            _isDraggingTab = true;
+            if (sender is UIElement el) el.CaptureMouse();
+        }
+
+        int oldIndex = _resultTabs.IndexOf(_draggingTab);
+        if (oldIndex < 0) return;
+
+        for (int i = 0; i < _resultTabs.Count; i++)
+        {
+            if (i == oldIndex) continue;
+            if (ListResultTabs.ItemContainerGenerator.ContainerFromIndex(i) is not FrameworkElement container)
+                continue;
+
+            Point topLeft = container.TranslatePoint(new Point(0, 0), ListResultTabs);
+            double midX = topLeft.X + container.ActualWidth / 2.0;
+
+            if ((i > oldIndex && pos.X > midX) || (i < oldIndex && pos.X < midX))
+            {
+                _suppressTabSelectionChanged = true;
+                try
+                {
+                    _resultTabs.Move(oldIndex, i);
+                    ListResultTabs.SelectedItem = _draggingTab;
+                }
+                finally
+                {
+                    _suppressTabSelectionChanged = false;
+                }
+                break;
+            }
+        }
+    }
+
+    /// <summary>タブドラッグ終了時にマウスキャプチャを解放し、新しい並び順を保存する。</summary>
+    private void ResultTab_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (_isDraggingTab)
+        {
+            if (sender is UIElement el && el.IsMouseCaptured)
+                el.ReleaseMouseCapture();
+            SaveTabsSession();
+        }
+
+        _draggingTab = null;
+        _isDraggingTab = false;
     }
 
     /// <summary>タブ右側の ✕ ボタンで閉じる。</summary>
@@ -383,7 +463,7 @@ public partial class MainWindow
                 TargetUrl = tab.TargetUrl,
                 Summary = tab.Summary,
                 SavedAt = DateTime.Now,
-                Results = tab.Results.ToList()
+                Results = [.. tab.Results]
             };
 
             SettingsService.SaveResultFile(dlg.FileName, fileData);

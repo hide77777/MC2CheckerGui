@@ -1,9 +1,9 @@
-﻿using System;
+﻿using MC2CheckerGui.Models;
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Runtime.InteropServices;
-using MC2CheckerGui.Models;
 
 namespace MC2CheckerGui.Helpers;
 
@@ -13,7 +13,7 @@ public sealed partial class ResultComparer : IComparer
     private readonly string _propertyName;
     private readonly ListSortDirection _direction;
     private readonly IList<MeasureResult> _allResults;
-    private readonly Dictionary<int, GroupAggregate> _groupCache = new();
+    private readonly Dictionary<int, GroupAggregate> _groupCache = [];
 
     [LibraryImport("shlwapi.dll", StringMarshalling = StringMarshalling.Utf16)]
     private static partial int StrCmpLogicalW(string psz1, string psz2);
@@ -47,7 +47,7 @@ public sealed partial class ResultComparer : IComparer
             var r = _allResults[i];
             if (!grouped.TryGetValue(r.Index, out var list))
             {
-                list = new List<MeasureResult>(3);
+                list = [with(3)];
                 grouped[r.Index] = list;
             }
             list.Add(r);

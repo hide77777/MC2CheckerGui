@@ -16,6 +16,10 @@ public static class NetworkProbeService
     public static async Task<(string Status, double? Ipv4Ms, double? Ipv6Ms, double TotalMb, string Detail, string Ipv4, string Ipv6)>
         CheckNodeDualStackAsync(HttpClient client, CancellationToken ct)
     {
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(500, SettingsService.MeasureTimeoutMs)));
+        var token = timeoutCts.Token;
+
         static async Task<(bool Ok, string Ip, double Ms)> ProbeAsync(HttpClient c, string url, CancellationToken token)
         {
             long start = Stopwatch.GetTimestamp();
@@ -56,6 +60,10 @@ public static class NetworkProbeService
     public static async Task<(string Status, string GlCode, string Detail, double TotalMb)>
         CheckYouTubeRegionAsync(HttpClient checkClient, string ytRegionUrl, CancellationToken ct)
     {
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(500, SettingsService.MeasureTimeoutMs)));
+        var token = timeoutCts.Token;
+
         string unknown = LocalizationService.Get("Detail_Unknown");
         try
         {
@@ -92,6 +100,10 @@ public static class NetworkProbeService
     public static async Task<(string Status, string Country, string Detail, double TotalMb)>
         CheckGeminiUnlockAsync(HttpClient checkClient, string geminiUrl, CancellationToken ct)
     {
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(500, SettingsService.MeasureTimeoutMs)));
+        var token = timeoutCts.Token;
+
         string unknown = LocalizationService.Get("Detail_Unknown");
         try
         {

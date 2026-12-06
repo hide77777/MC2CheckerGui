@@ -30,6 +30,10 @@ public sealed class AppSettings
     public bool IsMaximized { get; set; }
     public double LeftPaneWidth { get; set; }
     public double RightPaneWidth { get; set; }
+    public double TopSubWidth { get; set; }
+    public double TopToolsWidth { get; set; }
+    public double TopStartWidth { get; set; }
+    public double TopLangWidth { get; set; }
     public double MiddlePaneHeight { get; set; }
     public double BottomPaneHeight { get; set; }
     public double LogPaneHeight { get; set; }
@@ -39,8 +43,11 @@ public sealed class AppSettings
     public string NodeExcludeText { get; set; } = "×2 ipv6";
     public string ResultFilterText { get; set; } = "";
     public string ResultExcludeText { get; set; } = "";
-    public Dictionary<string, double> ResultColumnWidths { get; set; } = new();
+    public Dictionary<string, double> ResultColumnWidths { get; set; } = [];
     public int UiUpdateIntervalMs { get; set; } = 500;
+    public int MeasureTimeoutMs { get; set; } = 5000;
+    public int YellowThresholdMs { get; set; } = 400;
+    public int RedThresholdMs { get; set; } = 800;
     /// <summary>測定 IP モード: "IPV4", "IPV6", "DUAL"</summary>
     public string MeasureIpMode { get; set; } = "IPV4";
     public bool ShowSelectedNodesOnly { get; set; }
@@ -176,9 +183,9 @@ public sealed class SubscriptionProfile : INotifyPropertyChanged
 }
 
 /// <summary>選択対象ノード項目。</summary>
-public sealed class NodeItem : INotifyPropertyChanged
+public sealed class NodeItem(int index, string name, bool isSelected) : INotifyPropertyChanged
 {
-    private bool _isSelected;
+    private bool _isSelected = isSelected;
     private bool _hasIpv4;
     private bool _hasIpv6;
 
@@ -208,15 +215,8 @@ public sealed class NodeItem : INotifyPropertyChanged
         }
     }
 
-    public NodeItem(int index, string name, bool isSelected)
-    {
-        Index = index;
-        Name = name;
-        _isSelected = isSelected;
-    }
-
-    public int Index { get; }
-    public string Name { get; }
+    public int Index { get; } = index;
+    public string Name { get; } = name;
 
     public bool IsSelected
     {
@@ -241,7 +241,7 @@ public sealed class RouterProxyGroupItem : INotifyPropertyChanged
 
     public string GroupName { get; set; } = "";
     public string GroupType { get; set; } = "";
-    public List<string> AllNodes { get; set; } = new();
+    public List<string> AllNodes { get; set; } = [];
     public bool IsSelectable => string.Equals(GroupType, "Selector", StringComparison.OrdinalIgnoreCase);
 
     public string CurrentNode
@@ -261,7 +261,22 @@ public sealed class RouterProxyGroupItem : INotifyPropertyChanged
 }
 
 /// <summary>リアルタイム更新・JSON シリアライズ対応の測定結果モデル。</summary>
-public sealed class MeasureResult : INotifyPropertyChanged
+[method: JsonConstructor]
+/// <summary>リアルタイム更新・JSON シリアライズ対応の測定結果モデル。</summary>
+public sealed class MeasureResult(
+    int Index,
+    string Node,
+    string Status,
+    string RegionCode,
+    string Ipv4,
+    double? Ipv4LatencyMs,
+    string Ipv6,
+    double? Ipv6LatencyMs,
+    double? AvgSpeed,
+    double? PeakSpeed,
+    double? TotalMb,
+    string Detail,
+    int SubOrder = 0) : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -280,75 +295,44 @@ public sealed class MeasureResult : INotifyPropertyChanged
     [JsonIgnore]
     public bool IsPrimaryRow => SubOrder == 0;
 
-    public int Index { get; set; }
-    public int SubOrder { get; set; }
+    public int Index { get; set; } = Index;
+    public int SubOrder { get; set; } = SubOrder;
 
     [JsonIgnore]
     public string IndexText => SubOrder == 0 ? Index.ToString() : "";
 
-    private string _node;
+    private string _node = Node;
     public string Node { get => _node; set => SetField(ref _node, value); }
 
-    private string _status;
+    private string _status = Status;
     public string Status { get => _status; set => SetField(ref _status, value); }
 
-    private string _regionCode;
+    private string _regionCode = RegionCode;
     public string RegionCode { get => _regionCode; set => SetField(ref _regionCode, value); }
 
-    private string _ipv4;
+    private string _ipv4 = Ipv4;
     public string Ipv4 { get => _ipv4; set => SetField(ref _ipv4, value); }
 
-    private double? _ipv4LatencyMs;
+    private double? _ipv4LatencyMs = Ipv4LatencyMs;
     public double? Ipv4LatencyMs { get => _ipv4LatencyMs; set => SetField(ref _ipv4LatencyMs, value); }
 
-    private string _ipv6;
+    private string _ipv6 = Ipv6;
     public string Ipv6 { get => _ipv6; set => SetField(ref _ipv6, value); }
 
-    private double? _ipv6LatencyMs;
+    private double? _ipv6LatencyMs = Ipv6LatencyMs;
     public double? Ipv6LatencyMs { get => _ipv6LatencyMs; set => SetField(ref _ipv6LatencyMs, value); }
 
-    private double? _avgSpeed;
+    private double? _avgSpeed = AvgSpeed;
     public double? AvgSpeed { get => _avgSpeed; set => SetField(ref _avgSpeed, value); }
 
-    private double? _peakSpeed;
+    private double? _peakSpeed = PeakSpeed;
     public double? PeakSpeed { get => _peakSpeed; set => SetField(ref _peakSpeed, value); }
 
-    private double? _totalMb;
+    private double? _totalMb = TotalMb;
     public double? TotalMb { get => _totalMb; set => SetField(ref _totalMb, value); }
 
-    private string _detail;
+    private string _detail = Detail;
     public string Detail { get => _detail; set => SetField(ref _detail, value); }
-
-    [JsonConstructor]
-    public MeasureResult(
-        int Index,
-        string Node,
-        string Status,
-        string RegionCode,
-        string Ipv4,
-        double? Ipv4LatencyMs,
-        string Ipv6,
-        double? Ipv6LatencyMs,
-        double? AvgSpeed,
-        double? PeakSpeed,
-        double? TotalMb,
-        string Detail,
-        int SubOrder = 0)
-    {
-        this.Index = Index;
-        _node = Node;
-        _status = Status;
-        _regionCode = RegionCode;
-        _ipv4 = Ipv4;
-        _ipv4LatencyMs = Ipv4LatencyMs;
-        _ipv6 = Ipv6;
-        _ipv6LatencyMs = Ipv6LatencyMs;
-        _avgSpeed = AvgSpeed;
-        _peakSpeed = PeakSpeed;
-        _totalMb = TotalMb;
-        _detail = Detail;
-        this.SubOrder = SubOrder;
-    }
 }
 
 /// <summary>Chrome 風タブ 1 件分の測定結果コンテナ。</summary>
@@ -416,7 +400,7 @@ public sealed class ResultTabItem : INotifyPropertyChanged
     public bool IsDefaultEmpty { get; set; }
     public bool IsSaved { get; set; }
 
-    public ObservableCollection<MeasureResult> Results { get; } = new();
+    public ObservableCollection<MeasureResult> Results { get; } = [];
 
     public string ToolTipText
     {
@@ -447,7 +431,7 @@ public sealed class SavedResultFile
     public string TargetUrl { get; set; } = "";
     public string Summary { get; set; } = "";
     public DateTime SavedAt { get; set; } = DateTime.Now;
-    public List<MeasureResult> Results { get; set; } = new();
+    public List<MeasureResult> Results { get; set; } = [];
 }
 
 /// <summary>アプリ終了時・次回起動時のタブ状態復元用モデル。</summary>
@@ -461,12 +445,12 @@ public sealed class SavedTabState
     public DateTime CreatedAt { get; set; } = DateTime.Now;
     public bool IsDefaultEmpty { get; set; }
     public bool IsSaved { get; set; }
-    public List<MeasureResult> Results { get; set; } = new();
+    public List<MeasureResult> Results { get; set; } = [];
 }
 
 /// <summary>全タブのセッション保存コンテナ。</summary>
 public sealed class TabsSessionData
 {
     public string? ActiveTabId { get; set; }
-    public List<SavedTabState> Tabs { get; set; } = new();
+    public List<SavedTabState> Tabs { get; set; } = [];
 }

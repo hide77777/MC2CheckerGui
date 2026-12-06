@@ -47,7 +47,8 @@
     <sys:String x:Key="Btn_Browse">浏览...</sys:String>
     <sys:String x:Key="Btn_UpdateTools">更新组件</sys:String>
     <sys:String x:Key="Btn_Start">开始</sys:String>
-    <sys:String x:Key="Btn_Stop">停止</sys:String>
+    <sys:String x:Key="Btn_Stop">取消</sys:String>
+    <sys:String x:Key="Status_RowCancelled">已取消</sys:String>
     <sys:String x:Key="Btn_LoadResults">导入结果</sys:String>
     <sys:String x:Key="Btn_All">全选</sys:String>
     <sys:String x:Key="Btn_None">清空</sys:String>
@@ -294,5 +295,9 @@
     <sys:String x:Key="Stage_TwMeasuringVid">正在测量视频 CDN...</sys:String>
     <sys:String x:Key="Stage_TgConnecting">正在连接 Telegram...</sys:String>
     <sys:String x:Key="Stage_GoogleMeasuring">正在测量 Google CDN...</sys:String>
-
+	
+	<sys:String x:Key="Label_Timeout">超时:</sys:String>
+    <sys:String x:Key="Label_YellowThreshold">黄色阈值:</sys:String>
+    <sys:String x:Key="Label_RedThreshold">红色阈值:</sys:String>
+	
 </ResourceDictionary>

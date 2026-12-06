@@ -100,9 +100,12 @@ public static class SpeedTestService
             CancellationToken ct,
             Action<double, double>? onProgress = null)
     {
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        linkedCts.CancelAfter(TimeSpan.FromSeconds(MeasurementPatterns.DirectMaxTimeSeconds));
-        var token = linkedCts.Token;
+        int ttfbTimeoutMs = Math.Max(500, SettingsService.MeasureTimeoutMs);
+        using var ttfbCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        ttfbCts.CancelAfter(TimeSpan.FromMilliseconds(ttfbTimeoutMs));
+
+        using var dlCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var dlToken = dlCts.Token;
 
         long startTotalTs = Stopwatch.GetTimestamp();
         long startDlTs = 0;
@@ -123,21 +126,24 @@ public static class SpeedTestService
             using var req = new HttpRequestMessage(HttpMethod.Get, url);
             req.Headers.Range = new RangeHeaderValue(0, maxBytes - 1);
 
-            using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
+            using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ttfbCts.Token).ConfigureAwait(false);
             if (resp.StatusCode is not (HttpStatusCode.OK or HttpStatusCode.PartialContent))
                 return (false, 0, 0, 0, 0, 0, $"HTTP {(int)resp.StatusCode}", "-", "-");
 
-            ipTask = NetworkProbeService.DetectTestedIpInfoAsync(apiClient, localApiPort, nodeName, token);
+            // 第1段階（TTFB）突破後に第2段階（ダウンロード計測）の制限時間を開始
+            dlCts.CancelAfter(TimeSpan.FromSeconds(MeasurementPatterns.DirectMaxTimeSeconds));
+
+            ipTask = NetworkProbeService.DetectTestedIpInfoAsync(apiClient, localApiPort, nodeName, dlToken);
             latencySec = Stopwatch.GetElapsedTime(startTotalTs).TotalSeconds;
             startDlTs = Stopwatch.GetTimestamp();
 
-            await using var stream = await resp.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+            await using var stream = await resp.Content.ReadAsStreamAsync(dlToken).ConfigureAwait(false);
             rented = ArrayPool<byte>.Shared.Rent(MeasurementPatterns.BufferSize);
             var mem = rented.AsMemory(0, MeasurementPatterns.BufferSize);
 
             while (totalBytes < maxBytes)
             {
-                int read = await stream.ReadAsync(mem, token).ConfigureAwait(false);
+                int read = await stream.ReadAsync(mem, dlToken).ConfigureAwait(false);
                 if (read <= 0) break;
 
                 totalBytes += read;
@@ -211,8 +217,9 @@ public static class SpeedTestService
         psi.ArgumentList.Add("4");
         psi.ArgumentList.Add("--proxy");
         psi.ArgumentList.Add($"http://127.0.0.1:{localProxyPort}");
+        int socketTimeoutSec = Math.Max(1, (int)Math.Ceiling(SettingsService.MeasureTimeoutMs / 1000.0));
         psi.ArgumentList.Add("--socket-timeout");
-        psi.ArgumentList.Add("8");
+        psi.ArgumentList.Add(socketTimeoutSec.ToString());
         psi.ArgumentList.Add("-o");
         psi.ArgumentList.Add("-");
         psi.ArgumentList.Add(videoUrl);
@@ -300,7 +307,7 @@ public static class SpeedTestService
                         prevBytes = curBytes;
                         prevTime = 0;
                     }
-                    else if (Stopwatch.GetElapsedTime(totalStartTs).TotalSeconds >= 12.0)
+                    else if (Stopwatch.GetElapsedTime(totalStartTs).TotalMilliseconds >= Math.Max(1500, SettingsService.MeasureTimeoutMs))
                     {
                         break;
                     }
@@ -354,7 +361,7 @@ public static class SpeedTestService
     private static async Task<TwitterTierMetric> MeasureTwitterSiteAsync(HttpClient client, CancellationToken ct)
     {
         using var siteCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        siteCts.CancelAfter(TimeSpan.FromSeconds(2.5));
+        siteCts.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(500, SettingsService.MeasureTimeoutMs)));
         var token = siteCts.Token;
 
         long totalStartTs = Stopwatch.GetTimestamp();

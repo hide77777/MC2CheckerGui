@@ -188,10 +188,10 @@ public static class TelegramSpeedService
 
     private sealed class BurstCompletedException : Exception { }
 
-    private sealed class BurstMeasureStream : Stream
+    private sealed class BurstMeasureStream(double durationSec, CancellationToken ct) : Stream
     {
-        private readonly double _durationSec;
-        private readonly CancellationToken _ct;
+        private readonly double _durationSec = durationSec;
+        private readonly CancellationToken _ct = ct;
         private long _startTs;
         private long _prevBytes;
         private double _prevSec;
@@ -199,12 +199,6 @@ public static class TelegramSpeedService
         public long TotalBytes { get; private set; }
         public double PeakMbs { get; private set; }
         public double ElapsedSeconds => _startTs == 0 ? 0 : Stopwatch.GetElapsedTime(_startTs).TotalSeconds;
-
-        public BurstMeasureStream(double durationSec, CancellationToken ct)
-        {
-            _durationSec = durationSec;
-            _ct = ct;
-        }
 
         public override void Write(byte[] buffer, int offset, int count)
         {

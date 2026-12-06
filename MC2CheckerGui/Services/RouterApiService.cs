@@ -1,4 +1,5 @@
-﻿using System;
+﻿using MC2CheckerGui.Models;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
@@ -7,7 +8,6 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
-using MC2CheckerGui.Models;
 
 namespace MC2CheckerGui.Services;
 
@@ -78,7 +78,7 @@ public static class RouterApiService
         }
 
         list.Sort((a, b) => a.Order.CompareTo(b.Order));
-        return list.Select(x => x.Item).ToList();
+        return [.. list.Select(x => x.Item)];
     }
 
     /// <summary>ルーター側の指定グループにノード名を自動解決して割り当てる。</summary>

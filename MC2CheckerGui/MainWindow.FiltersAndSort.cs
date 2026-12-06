@@ -1,4 +1,7 @@
-﻿using System;
+﻿using MC2CheckerGui.Helpers;
+using MC2CheckerGui.Models;
+using MC2CheckerGui.Services;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
@@ -8,9 +11,6 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Threading;
-using MC2CheckerGui.Helpers;
-using MC2CheckerGui.Models;
-using MC2CheckerGui.Services;
 
 namespace MC2CheckerGui;
 

@@ -9,7 +9,6 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
-using System.Reflection.Emit;
 using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
@@ -38,24 +37,25 @@ public partial class MainWindow : Window
     private const string DefaultCloudflareUrl = "https://speed.cloudflare.com/__down?bytes=5000000";
 
     private readonly LocalMihomoService _mihomo = new();
-    private readonly ObservableCollection<SubscriptionProfile> _profiles = new();
-    private readonly ObservableCollection<NodeItem> _nodes = new();
+    private readonly ObservableCollection<SubscriptionProfile> _profiles = [];
+    private readonly ObservableCollection<NodeItem> _nodes = [];
 
     private readonly DispatcherTimer _profileTimeTimer = new() { Interval = TimeSpan.FromMinutes(1) };
     private ToolDownloadService.GitHubReleaseInfo? _latestMihomoRelease;
     private ToolDownloadService.GitHubReleaseInfo? _latestYtDlpRelease;
     private SubscriptionProfile? _activeProfile;
-    private ICollectionView? _nodesView;
+    private readonly ICollectionView? _nodesView;
     private ICollectionView? _resultsView;
     private CancellationTokenSource? _cts;
     private readonly ManualResetEventSlim _pauseEvent = new(true);
     private bool _isAbortDialogOpen;
+    private string _currentLanguage = "ja";
     private bool _isLoadingSettings;
     private bool _isBusy;
     private bool _suppressSelectionUpdate;
 
-    [DllImport("dwmapi.dll", PreserveSig = true)]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
+    [LibraryImport("dwmapi.dll")]
+    private static partial int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
     public MainWindow()
     {
@@ -141,19 +141,17 @@ public partial class MainWindow : Window
         DwmSetWindowAttribute(hwnd, 20, ref dark, sizeof(int));
     }
 
-    private void BtnApplyLanguage_Click(object sender, RoutedEventArgs e)
+    private void ApplyLanguage(string langCode)
     {
-        if (CmbLanguage?.SelectedItem is ComboBoxItem { Tag: string langCode })
-        {
-            LocalizationService.SetLanguage(langCode);
-            RefreshDataGridHeaders();
-            RefreshDefaultTabTitles();
-            RefreshProfileRelativeTimes();
-            RefreshToolsUpdatedDisplay();
-            UpdateSelectedCount();
-            UpdateResultFilterCount();
-            SaveSettings();
-        }
+        _currentLanguage = langCode;
+        LocalizationService.SetLanguage(langCode);
+        RefreshDataGridHeaders();
+        RefreshDefaultTabTitles();
+        RefreshProfileRelativeTimes();
+        RefreshToolsUpdatedDisplay();
+        UpdateSelectedCount();
+        UpdateResultFilterCount();
+        SaveSettings();
     }
 
     /// <summary>mihomo.exe と yt-dlp.exe の取得日時をボタン表示とツールチップに反映する。</summary>
@@ -184,7 +182,7 @@ public partial class MainWindow : Window
         var meta = ToolDownloadService.LoadMetadata();
 
         // Mihomo 表示
-        var mihomoResolved = ToolDownloadService.ResolveExecutablePath(TxtMihomoPath?.Text.Trim() ?? "");
+        var mihomoResolved = ToolDownloadService.ResolveExecutablePath(ResolveToolInputPath(TxtMihomoPath?.Text));
         if (mihomoResolved != null && File.Exists(mihomoResolved))
         {
             DateTime releaseDate = meta.Mihomo?.ReleaseDate ?? File.GetLastWriteTime(mihomoResolved);
@@ -204,13 +202,14 @@ public partial class MainWindow : Window
             ? $"{LocalizationService.Get("Tip_UpdateMihomo")} (NEW: {_latestMihomoRelease.TagName} / {_latestMihomoRelease.PublishedAtLocal:yyyy-MM-dd})"
             : LocalizationService.Get("Tip_UpdateMihomo");
 
-        // yt-dlp 表示（未配置の場合は何も表示しない）
-        var ytdlpResolved = ToolDownloadService.ResolveYtDlpExecutablePath(TxtYtDlpPath?.Text.Trim() ?? "");
+        // yt-dlp 表示（タグ自体が日付形式のため重複表示しない）
+        var ytdlpResolved = ToolDownloadService.ResolveYtDlpExecutablePath(ResolveToolInputPath(TxtYtDlpPath?.Text));
         if (ytdlpResolved != null && File.Exists(ytdlpResolved))
         {
             DateTime releaseDate = meta.YtDlp?.ReleaseDate ?? File.GetLastWriteTime(ytdlpResolved);
-            string verPart = !string.IsNullOrWhiteSpace(meta.YtDlp?.Version) ? $"{meta.YtDlp.Version} · " : "";
-            LblYtDlpInfo.Text = $"{verPart}{releaseDate:yyyy-MM-dd}";
+            LblYtDlpInfo.Text = !string.IsNullOrWhiteSpace(meta.YtDlp?.Version)
+                ? meta.YtDlp.Version
+                : $"{releaseDate:yyyy-MM-dd}";
             LblYtDlpInfo.ToolTip = $"{ytdlpResolved}\nRelease: {releaseDate:yyyy-MM-dd HH:mm}";
         }
         else
@@ -259,12 +258,8 @@ public partial class MainWindow : Window
         {
             var data = SettingsService.LoadAppSettings();
 
-            string langCode = !string.IsNullOrWhiteSpace(data?.Language) ? data.Language : "ja";
-            var langItem = CmbLanguage.Items.OfType<ComboBoxItem>()
-                .FirstOrDefault(i => string.Equals(i.Tag?.ToString(), langCode, StringComparison.OrdinalIgnoreCase));
-            if (langItem != null)
-                CmbLanguage.SelectedItem = langItem;
-            LocalizationService.SetLanguage(langCode);
+            _currentLanguage = !string.IsNullOrWhiteSpace(data?.Language) ? data.Language : "ja";
+            LocalizationService.SetLanguage(_currentLanguage);
 
             if (!string.IsNullOrWhiteSpace(data?.SelectedTestModeTag))
             {
@@ -307,11 +302,11 @@ public partial class MainWindow : Window
             if (!string.IsNullOrEmpty(data.ActiveProfileId))
             {
                 _activeProfile = _profiles.FirstOrDefault(p => p.Id == data.ActiveProfileId);
-                if (_activeProfile != null) _activeProfile.IsSelected = true;
+                _activeProfile?.IsSelected = true;
             }
 
-            if (!string.IsNullOrWhiteSpace(data.MihomoPath)) TxtMihomoPath.Text = data.MihomoPath;
-            if (!string.IsNullOrWhiteSpace(data.YtDlpPath)) TxtYtDlpPath.Text = data.YtDlpPath;
+            if (!string.IsNullOrWhiteSpace(data.MihomoPath)) TxtMihomoPath.Text = ToDisplayToolPath(data.MihomoPath);
+            if (!string.IsNullOrWhiteSpace(data.YtDlpPath)) TxtYtDlpPath.Text = ToDisplayToolPath(data.YtDlpPath);
             if (!string.IsNullOrWhiteSpace(data.RouterApiUrl)) TxtRouterApiUrl.Text = data.RouterApiUrl;
             if (data.RouterSecret != null) TxtRouterSecret.Text = data.RouterSecret;
 
@@ -331,8 +326,25 @@ public partial class MainWindow : Window
                 if (data.LogPaneHeight > 0) RowLogPane.Height = new GridLength(data.LogPaneHeight, GridUnitType.Star);
             }
 
+            if (data.TopSubWidth > 0 && data.TopStartWidth > 0 && data.TopToolsWidth > 0)
+            {
+                ColTopSub.Width = new GridLength(data.TopSubWidth, GridUnitType.Star);
+                ColTopStart.Width = new GridLength(data.TopStartWidth, GridUnitType.Star);
+                ColTopTools.Width = new GridLength(data.TopToolsWidth, GridUnitType.Star);
+            }
+
             if (data.WindowLeft.HasValue && data.WindowTop.HasValue)
             {
+                int timeoutMs = data.MeasureTimeoutMs >= 500 ? data.MeasureTimeoutMs : 5000;
+                int yellowMs = data.YellowThresholdMs > 0 ? data.YellowThresholdMs : 400;
+                int redMs = data.RedThresholdMs > yellowMs ? data.RedThresholdMs : Math.Max(800, yellowMs + 100);
+                SettingsService.MeasureTimeoutMs = timeoutMs;
+                SettingsService.YellowThresholdMs = yellowMs;
+                SettingsService.RedThresholdMs = redMs;
+                TxtMeasureTimeout?.Text = timeoutMs.ToString();
+                TxtYellowThreshold?.Text = yellowMs.ToString();
+                TxtRedThreshold?.Text = redMs.ToString();
+
                 double vLeft = SystemParameters.VirtualScreenLeft;
                 double vTop = SystemParameters.VirtualScreenTop;
                 if (data.WindowLeft.Value >= vLeft - 100 && data.WindowLeft.Value < vLeft + SystemParameters.VirtualScreenWidth - 100 &&
@@ -367,13 +379,11 @@ public partial class MainWindow : Window
                 RbMeasureIpv4.IsChecked = ipMode == "IPV4";
                 RbMeasureIpv6.IsChecked = ipMode == "IPV6";
                 RbMeasureDual.IsChecked = ipMode == "DUAL";
+                UpdateMeasureIpModeAvailability();
             }
-            if (ChkShowSelectedOnly != null)
-                ChkShowSelectedOnly.IsChecked = data.ShowSelectedNodesOnly;
-            if (ChkShowIpv4Only != null)
-                ChkShowIpv4Only.IsChecked = data.ShowIpv4BadgeOnly;
-            if (ChkShowIpv6Only != null)
-                ChkShowIpv6Only.IsChecked = data.ShowIpv6BadgeOnly;
+            ChkShowSelectedOnly?.IsChecked = data.ShowSelectedNodesOnly;
+            ChkShowIpv4Only?.IsChecked = data.ShowIpv4BadgeOnly;
+            ChkShowIpv6Only?.IsChecked = data.ShowIpv6BadgeOnly;
 
             UpdateResultIpColumnsVisibility();
         }
@@ -393,13 +403,13 @@ public partial class MainWindow : Window
 
         var data = new AppSettings
         {
-            Profiles = _profiles.ToList(),
+            Profiles = [.. _profiles],
             ActiveProfileId = _activeProfile?.Id,
-            MihomoPath = TxtMihomoPath.Text.Trim(),
-            YtDlpPath = TxtYtDlpPath.Text.Trim(),
+            MihomoPath = ResolveToolInputPath(TxtMihomoPath.Text),
+            YtDlpPath = ResolveToolInputPath(TxtYtDlpPath.Text),
             RouterApiUrl = TxtRouterApiUrl.Text.Trim(),
             RouterSecret = TxtRouterSecret.Text.Trim(),
-            Language = (CmbLanguage.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "ja",
+            Language = _currentLanguage,
             WindowWidth = bounds.Width >= MinWidth ? bounds.Width : Width,
             WindowHeight = bounds.Height >= MinHeight ? bounds.Height : Height,
             WindowLeft = double.IsFinite(bounds.Left) ? bounds.Left : null,
@@ -411,6 +421,9 @@ public partial class MainWindow : Window
             ResultFilterText = TxtResultFilter.Text,
             ResultExcludeText = TxtResultExclude.Text,
             UiUpdateIntervalMs = SettingsService.UiUpdateIntervalMs,
+            MeasureTimeoutMs = SettingsService.MeasureTimeoutMs,
+            YellowThresholdMs = SettingsService.YellowThresholdMs,
+            RedThresholdMs = SettingsService.RedThresholdMs,
             MeasureIpMode = SettingsService.MeasureIpMode,
             ShowSelectedNodesOnly = ChkShowSelectedOnly?.IsChecked == true,
             ShowIpv4BadgeOnly = ChkShowIpv4Only?.IsChecked == true,
@@ -428,6 +441,13 @@ public partial class MainWindow : Window
             data.MiddlePaneHeight = RowMiddlePane.ActualHeight;
             data.BottomPaneHeight = RowBottomPane.ActualHeight;
             if (RowLogPane.ActualHeight > 0) data.LogPaneHeight = RowLogPane.ActualHeight;
+        }
+
+        if (ColTopSub.ActualWidth > 0 && ColTopStart.ActualWidth > 0 && ColTopTools.ActualWidth > 0)
+        {
+            data.TopSubWidth = ColTopSub.ActualWidth;
+            data.TopStartWidth = ColTopStart.ActualWidth;
+            data.TopToolsWidth = ColTopTools.ActualWidth;
         }
 
         if (CmbTestMode.SelectedItem is ComboBoxItem { Tag: string tag })
@@ -452,11 +472,77 @@ public partial class MainWindow : Window
         }
     }
 
+    private void NumericTextBox_PreviewTextInput(object sender, System.Windows.Input.TextCompositionEventArgs e)
+    {
+        for (int i = 0; i < e.Text.Length; i++)
+        {
+            if (!char.IsDigit(e.Text[i]))
+            {
+                e.Handled = true;
+                return;
+            }
+        }
+    }
+
+    private void TxtThresholdOrTimeout_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_isLoadingSettings) return;
+
+        if (int.TryParse(TxtMeasureTimeout?.Text, out int timeout) && timeout >= 500)
+            SettingsService.MeasureTimeoutMs = timeout;
+
+        bool colorChanged = false;
+        if (int.TryParse(TxtYellowThreshold?.Text, out int yellow) && yellow > 0 && SettingsService.YellowThresholdMs != yellow)
+        {
+            SettingsService.YellowThresholdMs = yellow;
+            colorChanged = true;
+        }
+        if (int.TryParse(TxtRedThreshold?.Text, out int red) && red > 0 && SettingsService.RedThresholdMs != red)
+        {
+            SettingsService.RedThresholdMs = red;
+            colorChanged = true;
+        }
+
+        // 閾値を書き換えた瞬間に結果一覧の色もリアルタイム更新
+        if (colorChanged)
+            GridResults?.Items.Refresh();
+    }
+
+    private void TxtThresholdOrTimeout_LostKeyboardFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e)
+    {
+        if (_isLoadingSettings) return;
+
+        if (!int.TryParse(TxtMeasureTimeout?.Text, out int timeout) || timeout < 500)
+            timeout = 5000;
+        if (!int.TryParse(TxtYellowThreshold?.Text, out int yellow) || yellow <= 0)
+            yellow = 400;
+        if (!int.TryParse(TxtRedThreshold?.Text, out int red) || red <= yellow)
+            red = Math.Max(800, yellow + 100);
+
+        SettingsService.MeasureTimeoutMs = timeout;
+        SettingsService.YellowThresholdMs = yellow;
+        SettingsService.RedThresholdMs = red;
+
+        _isLoadingSettings = true;
+        try
+        {
+            TxtMeasureTimeout?.Text = timeout.ToString();
+            TxtYellowThreshold?.Text = yellow.ToString();
+            TxtRedThreshold?.Text = red.ToString();
+        }
+        finally
+        {
+            _isLoadingSettings = false;
+        }
+
+        GridResults?.Items.Refresh();
+        SaveSettings();
+    }
+
     private async void RbMeasureIpMode_Checked(object sender, RoutedEventArgs e)
     {
         if (sender is not RadioButton { IsChecked: true, Tag: string mode }) return;
         SettingsService.MeasureIpMode = mode;
-        UpdateResultIpColumnsVisibility();
 
         if (_isLoadingSettings) return;
 
@@ -467,15 +553,42 @@ public partial class MainWindow : Window
             await ActivateProfileAsync(_activeProfile, forceUpdate: false);
     }
 
-    /// <summary>選択中の IP 測定モードに応じて結果一覧の IPv4 / IPv6 列と各応答列の表示を切り替える。</summary>
-    private void UpdateResultIpColumnsVisibility()
+    /// <summary>表示中タブの結果データ（または指定された IP モード）に応じて IPv4 / IPv6 列の表示を切り替える。</summary>
+    private void UpdateResultIpColumnsVisibility(string? overrideMode = null)
     {
         if (ColGridIpv4 == null || ColGridIpv4Latency == null || ColGridIpv6 == null || ColGridIpv6Latency == null)
             return;
 
-        string mode = SettingsService.MeasureIpMode;
-        bool showIpv4 = mode != "IPV6";
-        bool showIpv6 = mode != "IPV4";
+        bool showIpv4;
+        bool showIpv6;
+
+        if (!string.IsNullOrEmpty(overrideMode))
+        {
+            showIpv4 = overrideMode != "IPV6";
+            showIpv6 = overrideMode != "IPV4";
+        }
+        else if (ActiveResults != null && ActiveResults.Count > 0)
+        {
+            bool hasIpv4 = ActiveResults.Any(r => (!string.IsNullOrWhiteSpace(r.Ipv4) && r.Ipv4 != "-") || r.Ipv4LatencyMs.HasValue);
+            bool hasIpv6 = ActiveResults.Any(r => (!string.IsNullOrWhiteSpace(r.Ipv6) && r.Ipv6 != "-") || r.Ipv6LatencyMs.HasValue);
+
+            if (hasIpv4 || hasIpv6)
+            {
+                showIpv4 = hasIpv4;
+                showIpv6 = hasIpv6;
+            }
+            else
+            {
+                // まだ計測完了行がない（全員 DEAD 等）場合は現在のモードに従う
+                showIpv4 = SettingsService.MeasureIpMode != "IPV6";
+                showIpv6 = SettingsService.MeasureIpMode != "IPV4";
+            }
+        }
+        else
+        {
+            showIpv4 = SettingsService.MeasureIpMode != "IPV6";
+            showIpv6 = SettingsService.MeasureIpMode != "IPV4";
+        }
 
         ColGridIpv4.Visibility = showIpv4 ? Visibility.Visible : Visibility.Collapsed;
         ColGridIpv4.Width = showIpv4 ? new DataGridLength(125) : new DataGridLength(0);
@@ -741,10 +854,9 @@ public partial class MainWindow : Window
     private void SyncActiveProfileSelectedNodes()
     {
         if (_activeProfile == null || _nodes.Count == 0) return;
-        _activeProfile.SelectedNodes = _nodes
+        _activeProfile.SelectedNodes = [.. _nodes
             .Where(n => n.IsSelected)
-            .Select(n => n.Name)
-            .ToList();
+            .Select(n => n.Name)];
     }
 
     private void CmbTestMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -777,6 +889,56 @@ public partial class MainWindow : Window
             TxtTargetUrl.Text = "";
         }
         TxtTargetUrl.IsReadOnly = isReadOnly;
+        UpdateMeasureIpModeAvailability(mode);
+    }
+
+    /// <summary>テストモードの IPv6 対応状況に応じて IP ラジオボタンの有効状態と自動切替を制御する。</summary>
+    private void UpdateMeasureIpModeAvailability(string? mode = null)
+    {
+        if (RbMeasureIpv4 == null || RbMeasureIpv6 == null || RbMeasureDual == null) return;
+
+        mode ??= (CmbTestMode?.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "PING_204";
+
+        bool allowIpv4, allowIpv6, allowDual;
+        if (mode == "CUSTOM_URL")
+        {
+            // カスタムURLは IPv4+IPv6 のみ有効
+            allowIpv4 = false;
+            allowIpv6 = false;
+            allowDual = true;
+        }
+        else if (mode is "GITHUB" or "TWITTER")
+        {
+            // GitHub・Twitter(X) は接続先が IPv6 非対応のため IPv4 のみ有効
+            allowIpv4 = true;
+            allowIpv6 = false;
+            allowDual = false;
+        }
+        else
+        {
+            allowIpv4 = true;
+            allowIpv6 = true;
+            allowDual = true;
+        }
+
+        RbMeasureIpv4.IsEnabled = !_isBusy && allowIpv4;
+        RbMeasureIpv6.IsEnabled = !_isBusy && allowIpv6;
+        RbMeasureDual.IsEnabled = !_isBusy && allowDual;
+
+        // 現在選択中のラジオボタンが非活性化された場合、有効な選択肢へ自動切り替え
+        if ((RbMeasureIpv4.IsChecked == true && !allowIpv4) ||
+            (RbMeasureIpv6.IsChecked == true && !allowIpv6) ||
+            (RbMeasureDual.IsChecked == true && !allowDual))
+        {
+            if (allowDual && !allowIpv4 && !allowIpv6)
+                RbMeasureDual.IsChecked = true;
+            else if (allowIpv4)
+                RbMeasureIpv4.IsChecked = true;
+            else if (allowIpv6)
+                RbMeasureIpv6.IsChecked = true;
+            else
+                RbMeasureDual.IsChecked = true;
+        }
     }
 
     private void BtnBrowseMihomo_Click(object sender, RoutedEventArgs e)
@@ -794,9 +956,59 @@ public partial class MainWindow : Window
         };
         if (WindowCenteredDialog.ShowCommonDialogCentered(dlg, this) == true)
         {
-            targetBox.Text = dlg.FileName;
+            targetBox.Text = ToDisplayToolPath(dlg.FileName);
             RefreshToolsUpdatedDisplay();
         }
+    }
+
+    /// <summary>exe 配置ディレクトリ配下のパスを "\net11.0-windows\tools\..." 形式の表示用パスへ変換する。</summary>
+    internal static string ToDisplayToolPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return "";
+        string trimmed = path.Trim();
+        try
+        {
+            string baseDir = Path.GetFullPath(AppContext.BaseDirectory)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string baseFolder = Path.GetFileName(baseDir);
+
+            if (trimmed.StartsWith($@"\{baseFolder}\", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith($"/{baseFolder}/", StringComparison.OrdinalIgnoreCase))
+            {
+                return trimmed.Replace('/', '\\');
+            }
+
+            string fullPath = Path.GetFullPath(trimmed);
+            if (fullPath.StartsWith(baseDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                string rel = Path.GetRelativePath(baseDir, fullPath);
+                return $@"\{baseFolder}\{rel}";
+            }
+        }
+        catch { }
+        return trimmed;
+    }
+
+    /// <summary>表示用短縮パス（"\net11.0-windows\..."）を実際のフルパスへ復元する。</summary>
+    internal static string ResolveToolInputPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return "";
+        string trimmed = path.Trim();
+        try
+        {
+            string baseDir = Path.GetFullPath(AppContext.BaseDirectory)
+                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+            string baseFolder = Path.GetFileName(baseDir);
+
+            if (trimmed.StartsWith($@"\{baseFolder}\", StringComparison.OrdinalIgnoreCase) ||
+                trimmed.StartsWith($"/{baseFolder}/", StringComparison.OrdinalIgnoreCase))
+            {
+                string rel = trimmed[(baseFolder.Length + 2)..];
+                return Path.Combine(baseDir, rel);
+            }
+        }
+        catch { }
+        return trimmed;
     }
 
     private async void BtnUpdateMihomo_Click(object sender, RoutedEventArgs e)
@@ -818,7 +1030,7 @@ public partial class MainWindow : Window
             mihomoActive = true;
             double downloadedMb = 0;
 
-            TxtMihomoPath.Text = await ToolDownloadService.DownloadLatestMihomoAsync(
+            TxtMihomoPath.Text = ToDisplayToolPath(await ToolDownloadService.DownloadLatestMihomoAsync(
                 s => Dispatcher.InvokeAsync(() => LblStatus.Content = s).Task,
                 _ => Task.CompletedTask,
                 token,
@@ -829,7 +1041,7 @@ public partial class MainWindow : Window
                         mihomoLogPos,
                         $"{FormatDownloadSpeed(curMbs)} ({mb:F1} MB / {elapsed:F1}s)",
                         () => mihomoActive);
-                });
+                }));
             mihomoActive = false;
             UpdateLogSuffix(mihomoLogPos, $"Done ({downloadedMb:F1} MB)");
 
@@ -879,7 +1091,7 @@ public partial class MainWindow : Window
             ytdlpActive = true;
             double downloadedMb = 0;
 
-            TxtYtDlpPath.Text = await ToolDownloadService.DownloadLatestYtDlpAsync(
+            TxtYtDlpPath.Text = ToDisplayToolPath(await ToolDownloadService.DownloadLatestYtDlpAsync(
                 s => Dispatcher.InvokeAsync(() => LblStatus.Content = s).Task,
                 _ => Task.CompletedTask,
                 token,
@@ -890,7 +1102,7 @@ public partial class MainWindow : Window
                         ytdlpLogPos,
                         $"{FormatDownloadSpeed(curMbs)} ({mb:F1} MB / {elapsed:F1}s)",
                         () => ytdlpActive);
-                });
+                }));
             ytdlpActive = false;
             UpdateLogSuffix(ytdlpLogPos, $"Done ({downloadedMb:F1} MB)");
 
@@ -980,13 +1192,11 @@ public partial class MainWindow : Window
         TxtYtDlpPath.IsEnabled = !busy;
         TxtTargetUrl.IsEnabled = !busy;
         CmbTestMode.IsEnabled = !busy;
-        if (RbMeasureIpv4 != null) RbMeasureIpv4.IsEnabled = !busy;
-        if (RbMeasureIpv6 != null) RbMeasureIpv6.IsEnabled = !busy;
-        if (RbMeasureDual != null) RbMeasureDual.IsEnabled = !busy;
+        UpdateMeasureIpModeAvailability();
         PanelSelectButtons.IsEnabled = !busy;
         ListNodes.IsEnabled = !busy;
         TxtNodeFilter.IsEnabled = !busy;
-        if (BtnLoadResults != null) BtnLoadResults.IsEnabled = !busy;
+        BtnLoadResults?.IsEnabled = !busy;
         UpdateSelectedCount();
     }
 

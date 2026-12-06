@@ -47,7 +47,8 @@
     <sys:String x:Key="Btn_Browse">Browse...</sys:String>
     <sys:String x:Key="Btn_UpdateTools">Update Tools</sys:String>
     <sys:String x:Key="Btn_Start">Start</sys:String>
-    <sys:String x:Key="Btn_Stop">Stop</sys:String>
+    <sys:String x:Key="Btn_Stop">Cancel</sys:String>
+    <sys:String x:Key="Status_RowCancelled">Cancelled</sys:String>
     <sys:String x:Key="Btn_LoadResults">Load Results</sys:String>
     <sys:String x:Key="Btn_All">All</sys:String>
     <sys:String x:Key="Btn_None">None</sys:String>
@@ -294,5 +295,9 @@
     <sys:String x:Key="Stage_TwMeasuringVid">Measuring video CDN...</sys:String>
     <sys:String x:Key="Stage_TgConnecting">Connecting to Telegram...</sys:String>
     <sys:String x:Key="Stage_GoogleMeasuring">Measuring Google CDN...</sys:String>
+	
+	<sys:String x:Key="Label_Timeout">Timeout:</sys:String>
+    <sys:String x:Key="Label_YellowThreshold">Yellow:</sys:String>
+    <sys:String x:Key="Label_RedThreshold">Red:</sys:String>
 
 </ResourceDictionary>

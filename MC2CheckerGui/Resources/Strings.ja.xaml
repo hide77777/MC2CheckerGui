@@ -47,7 +47,8 @@
     <sys:String x:Key="Btn_Browse">参照...</sys:String>
     <sys:String x:Key="Btn_UpdateTools">ツール更新</sys:String>
     <sys:String x:Key="Btn_Start">開始</sys:String>
-    <sys:String x:Key="Btn_Stop">停止</sys:String>
+    <sys:String x:Key="Btn_Stop">キャンセル</sys:String>
+    <sys:String x:Key="Status_RowCancelled">キャンセル</sys:String>
     <sys:String x:Key="Btn_LoadResults">結果読込</sys:String>
     <sys:String x:Key="Btn_All">全選択</sys:String>
     <sys:String x:Key="Btn_None">全解除</sys:String>
@@ -294,5 +295,9 @@
     <sys:String x:Key="Stage_TwMeasuringVid">動画 CDN 計測中...</sys:String>
     <sys:String x:Key="Stage_TgConnecting">Telegram 接続中...</sys:String>
     <sys:String x:Key="Stage_GoogleMeasuring">Google CDN 計測中...</sys:String>
+	
+	<sys:String x:Key="Label_Timeout">タイムアウト:</sys:String>
+    <sys:String x:Key="Label_YellowThreshold">黄色閾値:</sys:String>
+    <sys:String x:Key="Label_RedThreshold">赤色閾値:</sys:String>
 
 </ResourceDictionary>
