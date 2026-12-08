@@ -1,0 +1,241 @@
+<UserControl x:Class="MC2CheckerGui.Views.Controls.ResultPaneControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Name="RootControl">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- 絞込・除外バー -->
+        <Grid Grid.Row="0" Margin="0,0,0,4">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*" MinWidth="60" MaxWidth="160"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*" MinWidth="60" MaxWidth="160"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <TextBlock Grid.Column="0" Text="{DynamicResource Label_Filter}" VerticalAlignment="Center" Margin="0,0,5,0" Foreground="#CCCCCC"/>
+            <TextBox x:Name="TxtFilter" Grid.Column="1" Padding="5,2" Margin="0,0,3,0"
+                     VerticalContentAlignment="Center"
+                     TextChanged="TxtFilter_TextChanged"
+                     KeyDown="TxtFilter_KeyDown"
+                     LostKeyboardFocus="TxtFilter_LostKeyboardFocus"
+                     ToolTip="{DynamicResource Tip_ResultFilter}"/>
+            <Button x:Name="BtnClearFilter" Grid.Column="2" Content="×" Click="BtnClearFilter_Click" Padding="7,2"
+                    ToolTip="{DynamicResource Tip_ClearFilter}"/>
+
+            <TextBlock Grid.Column="4" Text="{DynamicResource Label_Exclude}" VerticalAlignment="Center" Margin="0,0,5,0" Foreground="#CCCCCC"/>
+            <TextBox x:Name="TxtExclude" Grid.Column="5" Padding="5,2" Margin="0,0,3,0"
+                     VerticalContentAlignment="Center"
+                     TextChanged="TxtFilter_TextChanged"
+                     KeyDown="TxtFilter_KeyDown"
+                     LostKeyboardFocus="TxtFilter_LostKeyboardFocus"
+                     ToolTip="{DynamicResource Tip_ResultExclude}"/>
+            <Button x:Name="BtnClearExclude" Grid.Column="6" Content="×" Click="BtnClearExclude_Click" Padding="7,2"
+                    ToolTip="{DynamicResource Tip_ClearExclude}"/>
+
+            <TextBlock x:Name="LblFilterCount" Grid.Column="7" Text="" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="#9CDCFE"/>
+        </Grid>
+
+        <!-- タブバー -->
+        <Border Grid.Row="1" Background="#1B1B1D" BorderBrush="{StaticResource BorderBrushDark}"
+                BorderThickness="1,1,1,0" Padding="4,4,4,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <ScrollViewer x:Name="TabScrollViewer" Grid.Column="0"
+                              HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                              PreviewMouseWheel="TabScrollViewer_PreviewMouseWheel">
+                    <ListBox x:Name="ListTabs"
+                             Background="Transparent" BorderThickness="0" Padding="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                             SelectionChanged="ListTabs_SelectionChanged">
+                        <ListBox.Template>
+                            <ControlTemplate TargetType="ListBox">
+                                <ItemsPresenter/>
+                            </ControlTemplate>
+                        </ListBox.Template>
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal"/>
+                            </ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem">
+                                <Setter Property="Padding" Value="0"/>
+                                <Setter Property="Margin" Value="0,0,3,0"/>
+                                <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="ListBoxItem">
+                                            <Border x:Name="TabBorder"
+                                                    Background="#262629" BorderBrush="#3A3A40"
+                                                    BorderThickness="1,1,1,0" CornerRadius="6,6,0,0"
+                                                    MinWidth="115" MaxWidth="220" Height="30"
+                                                    Cursor="Hand" ToolTip="{Binding ToolTipText}"
+                                                    PreviewMouseDown="ResultTab_PreviewMouseDown"
+                                                    PreviewMouseMove="ResultTab_PreviewMouseMove"
+                                                    PreviewMouseLeftButtonUp="ResultTab_PreviewMouseLeftButtonUp"
+                                                    ContextMenuOpening="ResultTab_ContextMenuOpening">
+                                                <Border.ContextMenu>
+                                                    <ContextMenu Background="#2D2D30" Foreground="#E6E6E6" BorderBrush="#55555C">
+                                                        <MenuItem x:Name="MenuTabClose" Header="{DynamicResource Menu_TabClose}"
+                                                                  Style="{StaticResource DarkMenuItemStyle}"
+                                                                  Click="TabMenuClose_Click" CommandParameter="{Binding}"/>
+                                                        <MenuItem x:Name="MenuTabCloseOthers" Header="{DynamicResource Menu_TabCloseOthers}"
+                                                                  Style="{StaticResource DarkMenuItemStyle}"
+                                                                  Click="TabMenuCloseOthers_Click" CommandParameter="{Binding}"/>
+                                                        <MenuItem x:Name="MenuTabCloseToRight" Header="{DynamicResource Menu_TabCloseToRight}"
+                                                                  Style="{StaticResource DarkMenuItemStyle}"
+                                                                  Click="TabMenuCloseToRight_Click" CommandParameter="{Binding}"/>
+                                                    </ContextMenu>
+                                                </Border.ContextMenu>
+                                                <Grid>
+                                                    <Border x:Name="ActiveTopBar" Height="2" VerticalAlignment="Top"
+                                                            CornerRadius="6,6,0,0" Background="Transparent"/>
+                                                    <ContentPresenter Margin="10,2,6,0" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="TabBorder" Property="Background" Value="#313136"/>
+                                                </Trigger>
+                                                <Trigger Property="IsSelected" Value="True">
+                                                    <Setter TargetName="TabBorder" Property="Background" Value="#333337"/>
+                                                    <Setter TargetName="TabBorder" Property="BorderBrush" Value="#55555C"/>
+                                                    <Setter TargetName="ActiveTopBar" Property="Background"
+                                                            Value="{Binding ActiveTabAccentBrush, ElementName=RootControl}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </ListBox.ItemContainerStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Grid.Column="0" Text="{Binding Title}"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center" Margin="0,0,8,0"
+                                               FontSize="12" Foreground="#EAEAEA"/>
+                                    <Button Grid.Column="1"
+                                            Style="{StaticResource TabCloseButtonStyle}"
+                                            Click="BtnCloseTab_Click"
+                                            CommandParameter="{Binding}"
+                                            ToolTip="{DynamicResource Tip_CloseTab}"
+                                            VerticalAlignment="Center"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </ScrollViewer>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="6,0,2,3">
+                    <ToggleButton x:Name="BtnToggleSplit" Content="{DynamicResource Btn_Split}"
+                                  Style="{StaticResource SplitToggleButtonStyle}"
+                                  ToolTip="{DynamicResource Tip_SplitView}"
+                                  Checked="BtnToggleSplit_Changed" Unchecked="BtnToggleSplit_Changed"
+                                  Margin="0,0,5,0"
+                                  Visibility="{Binding ShowSplitAndLoadButtons, ElementName=RootControl, Converter={StaticResource BoolToVis}}"/>
+                    <Button x:Name="BtnClearResults" Content="{DynamicResource Btn_Clear}"
+                            Click="BtnClearResults_Click" Height="25" Padding="10,0" Margin="0,0,5,0"/>
+                    <Button x:Name="BtnLoadResults" Content="{DynamicResource Btn_LoadResults}"
+                            Click="BtnLoadResults_Click" ToolTip="{DynamicResource Tip_LoadResults}"
+                            Height="25" Padding="10,0"
+                            Visibility="{Binding ShowSplitAndLoadButtons, ElementName=RootControl, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 測定結果 DataGrid -->
+        <DataGrid Grid.Row="2" x:Name="GridResults" AutoGenerateColumns="False" IsReadOnly="True"
+                  CanUserSortColumns="True" Margin="0" GridLinesVisibility="Horizontal"
+                  RowHeight="26"
+                  ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                  ScrollViewer.VerticalScrollBarVisibility="Auto"
+                  CanUserResizeColumns="True"
+                  EnableRowVirtualization="True" EnableColumnVirtualization="False"
+                  VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                  VirtualizingPanel.CacheLengthUnit="Item" VirtualizingPanel.CacheLength="5,5"
+                  PreviewMouseRightButtonDown="GridResults_PreviewMouseRightButtonDown"
+                  Sorting="GridResults_Sorting">
+            <DataGrid.ContextMenu>
+                <ContextMenu Background="#2D2D30" Foreground="#E6E6E6" BorderBrush="#55555C">
+                    <MenuItem Header="{DynamicResource Menu_SetManual}" Style="{StaticResource DarkMenuItemStyle}" Tag="♻️ 手动切换" Click="MenuAssignRouterGroup_Click"/>
+                    <MenuItem Header="{DynamicResource Menu_SetYouTube}" Style="{StaticResource DarkMenuItemStyle}" Tag="📹 YouTube" Click="MenuAssignRouterGroup_Click"/>
+                    <MenuItem Header="{DynamicResource Menu_SetGoogle}" Style="{StaticResource DarkMenuItemStyle}" Tag="🔍 Google" Click="MenuAssignRouterGroup_Click"/>
+                    <MenuItem Header="{DynamicResource Menu_SetAI}" Style="{StaticResource DarkMenuItemStyle}" Tag="🤖 AI" Click="MenuAssignRouterGroup_Click"/>
+                    <MenuItem Header="{DynamicResource Menu_SetGitHub}" Style="{StaticResource DarkMenuItemStyle}" Tag="🐱 GitHub" Click="MenuAssignRouterGroup_Click"/>
+                    <MenuItem Header="{DynamicResource Menu_SetChat}" Style="{StaticResource DarkMenuItemStyle}" Tag="📲 Chat" Click="MenuAssignRouterGroup_Click"/>
+                    <MenuItem Header="{DynamicResource Menu_SetTwitter}" Style="{StaticResource DarkMenuItemStyle}" Tag="🐦 Twitter(X)" Click="MenuAssignRouterGroup_Click"/>
+                </ContextMenu>
+            </DataGrid.ContextMenu>
+
+            <DataGrid.Columns>
+                <DataGridTemplateColumn Width="34" CanUserResize="False" CanUserSort="True" SortMemberPath="IsSelected">
+                    <DataGridTemplateColumn.Header>
+                        <CheckBox x:Name="ChkSelectAll" IsChecked="True"
+                                  VerticalAlignment="Center" HorizontalAlignment="Center"
+                                  Click="ChkSelectAll_Click" ToolTip="{DynamicResource Btn_All}"/>
+                    </DataGridTemplateColumn.Header>
+                    <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                            <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                      Visibility="{Binding IsPrimaryRow, Converter={StaticResource BoolToVis}}"
+                                      VerticalAlignment="Center" HorizontalAlignment="Center"
+                                      Cursor="Hand" Click="RowCheckBox_Click"/>
+                        </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Header="#" Binding="{Binding IndexText}" Width="Auto"
+                                    ElementStyle="{StaticResource GridCellIndexTextStyle}"/>
+                <DataGridTextColumn Header="{DynamicResource Col_NodeName}" Binding="{Binding Node}" Width="Auto"/>
+                <DataGridTextColumn Header="{DynamicResource Col_Status}" Binding="{Binding Status}" Width="Auto"
+                                    ElementStyle="{StaticResource GridCellStatusTextStyle}"/>
+                <DataGridTextColumn Header="{DynamicResource Col_Region}" Binding="{Binding RegionCode}" Width="Auto"
+                                    ElementStyle="{StaticResource GridCellCenterTextStyle}"/>
+                <DataGridTextColumn Header="{DynamicResource Col_Average}" Binding="{Binding AvgSpeed, StringFormat='{}{0:F2} MB/s', TargetNullValue='-'}" Width="Auto"
+                                    ElementStyle="{StaticResource GridCellCenterTextStyle}"/>
+                <DataGridTextColumn Header="{DynamicResource Col_Peak}" Binding="{Binding PeakSpeed, StringFormat='{}{0:F2} MB/s', TargetNullValue='-'}" Width="Auto"
+                                    ElementStyle="{StaticResource GridCellCenterTextStyle}"/>
+                <DataGridTextColumn Header="{DynamicResource Col_Received}" Binding="{Binding TotalMb, StringFormat='{}{0:F1} MB', TargetNullValue='-'}" Width="Auto"
+                                    ElementStyle="{StaticResource GridCellCenterTextStyle}"/>
+                <DataGridTextColumn x:Name="ColIpv4" Header="{DynamicResource Col_IPv4}" Binding="{Binding Ipv4}" Width="Auto"
+                                    ElementStyle="{StaticResource GridCellCenterTextStyle}"/>
+                <DataGridTextColumn x:Name="ColIpv4Host" Header="Host (v4)" Binding="{Binding Ipv4Host}" Width="Auto"
+                                    ElementStyle="{StaticResource GridCellIpv4HostStyle}"/>
+                <DataGridTextColumn x:Name="ColIpv4Latency" Header="{DynamicResource Col_Response}" Binding="{Binding Ipv4LatencyMs, StringFormat='{}{0:F0} ms', TargetNullValue='-'}" Width="Auto"
+                                    ElementStyle="{StaticResource GridCellIpv4LatencyStyle}"/>
+                <DataGridTextColumn x:Name="ColIpv6" Header="{DynamicResource Col_IPv6}" Binding="{Binding Ipv6}" Width="Auto"
+                                    ElementStyle="{StaticResource GridCellCenterTextStyle}"/>
+                <DataGridTextColumn x:Name="ColIpv6Host" Header="Host (v6)" Binding="{Binding Ipv6Host}" Width="Auto"
+                                    ElementStyle="{StaticResource GridCellIpv6HostStyle}"/>
+                <DataGridTextColumn x:Name="ColIpv6Latency" Header="{DynamicResource Col_Response}" Binding="{Binding Ipv6LatencyMs, StringFormat='{}{0:F0} ms', TargetNullValue='-'}" Width="Auto"
+                                    ElementStyle="{StaticResource GridCellIpv6LatencyStyle}"/>
+                <DataGridTextColumn x:Name="ColStartup" Header="{DynamicResource Col_Startup}" Binding="{Binding StartupSec, StringFormat='{}{0:F2} s', TargetNullValue='-'}" Width="Auto"
+                                    ElementStyle="{StaticResource GridCellStartupTextStyle}"/>
+                <DataGridTextColumn Header="{DynamicResource Col_Details}" Binding="{Binding Detail}" Width="Auto"
+                                    ElementStyle="{StaticResource GridCellDetailTextStyle}"/>
+            </DataGrid.Columns>
+        </DataGrid>
+    </Grid>
+</UserControl>
+

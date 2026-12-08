@@ -1,11 +1,11 @@
-﻿using System;
+using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Windows;
 
 namespace MC2CheckerGui.Services;
 
-/// <summary>日・英・中の全リソースを単一ファイルで管理し、O(1) 参照と DynamicResource 更新を提供する。</summary>
+/// <summary>日・英・中の全リソースを管理し、O(1) 参照と DynamicResource 更新を提供する。</summary>
 public static class LocalizationService
 {
     public static string CurrentLanguage { get; private set; } = "ja";
@@ -16,12 +16,21 @@ public static class LocalizationService
     /// <summary>言語を切り替え、メモリキャッシュと Application.Resources を即時更新する。</summary>
     public static void SetLanguage(string? langCode)
     {
-        CurrentLanguage = langCode?.ToLowerInvariant() switch
+        string normalized = langCode?.ToLowerInvariant() switch
         {
             "en" => "en",
             "zh" => "zh",
             _ => "ja"
         };
+
+        // 同一言語でキャッシュ・リソースともに適用済みなら再構築をスキップ
+        if (_cache.Count > 0 && CurrentLanguage == normalized &&
+            (Application.Current == null || _activeDict != null))
+        {
+            return;
+        }
+
+        CurrentLanguage = normalized;
 
         var map = new Dictionary<string, string>(Entries.Length, StringComparer.Ordinal);
         var resDict = new ResourceDictionary();
@@ -29,7 +38,7 @@ public static class LocalizationService
         for (int i = 0; i < Entries.Length; i++)
         {
             var (key, ja, en, zh) = Entries[i];
-            string val = CurrentLanguage switch
+            string val = normalized switch
             {
                 "en" => en,
                 "zh" => zh,
@@ -47,8 +56,12 @@ public static class LocalizationService
             if (_activeDict != null)
                 merged.Remove(_activeDict);
             merged.Add(resDict);
+            _activeDict = resDict;
         }
-        _activeDict = resDict;
+        else
+        {
+            _activeDict = null;
+        }
     }
 
     /// <summary>指定キーのローカライズ文字列を O(1) で取得する。</summary>
@@ -70,6 +83,14 @@ public static class LocalizationService
         _ => ("はい(Y)", "いいえ(N)", "キャンセル(C)")
     };
 
+    /// <summary>複数タブ閉じる確認用の「すべていいえ」ボタン表記を返す。</summary>
+    public static string GetNoToAllButton() => CurrentLanguage switch
+    {
+        "en" => "No to All(L)",
+        "zh" => "全部否(L)",
+        _ => "すべていいえ(L)"
+    };
+
     // =========================================================================
     // 機能順・全言語統合テーブル (Key, 日本語, English, 简体中文)
     // =========================================================================
@@ -77,8 +98,8 @@ public static class LocalizationService
     [
         // --- 1. ウィンドウ・グループ枠 ---
         ("App_Title", "MC2 Checker - a General Node checker by HideToshi", "MC2 Checker - a General Node checker by HideToshi", "MC2 Checker - a General Node checker by HideToshi"),
-        ("Group_Subscribe", "サブスクリプション", "Subscription", "订阅管理"),
-        ("Group_Start", "測定実行", "Test", "开始测试"),
+        ("Group_Subscribe", "プロファイル", "Profile", "配置文件"),
+        ("Group_Start", "スピードテスト", "Speed Test", "速度测试"),
         ("Group_Tools", "ツール", "Tools", "组件工具"),
         ("Group_NodeList", "ノード一覧", "Nodes", "节点列表"),
         ("Group_RouterGroups", "MC2 ノードグループ", "MC2 Node Groups", "MC2 策略组"),
@@ -114,11 +135,14 @@ public static class LocalizationService
         // --- 3. ボタン・共通タイトル ---
         ("Btn_Import", "読込", "Import", "导入"),
         ("Btn_Update", "更新", "Update", "更新"),
+        ("Btn_Add", "追加", "Add", "添加"),
+        ("Btn_Delete", "削除", "Delete", "删除"),
         ("Btn_Browse", "参照...", "Browse...", "浏览..."),
         ("Btn_Start", "開始", "Start", "开始"),
         ("Btn_Stop", "中止", "Cancel", "取消"),
         ("Btn_All", "全選択", "All", "全选"),
         ("Btn_None", "全解除", "None", "清空"),
+        ("Btn_Split", "分割", "Split", "分屏"),
         ("Btn_Clear", "クリア", "Clear", "清除"),
         ("Btn_LoadResults", "結果読込", "Load", "导入结果"),
         ("Title_Info", "情報", "Info", "提示"),
@@ -126,19 +150,21 @@ public static class LocalizationService
         ("Title_Error", "エラー", "Error", "错误"),
         ("Title_Confirm", "確認", "Confirm", "确认"),
 
-        // --- 4. テストモード ---
-        ("Mode_Ping204", "Gstatic 疎通確認 (204)", "Gstatic Ping (204)", "Gstatic 连通性 (204)"),
-        ("Mode_GoogleSpeed", "Google 速度測定", "Google Speed", "Google 测速"),
-        ("Mode_YtRegion", "YouTube 送中判定", "YouTube Region", "YouTube 送中检测"),
-        ("Mode_YtBoth", "YouTube 速度 + 送中判定", "YouTube Speed + Region", "YouTube 测速 + 送中"),
-        ("Mode_Gemini", "Gemini アンロック判定", "Gemini Unlock", "Gemini 解锁检测"),
-        ("Mode_GitHub", "GitHub 速度測定", "GitHub Speed", "GitHub 测速"),
-        ("Mode_Twitter", "Twitter(X) 速度測定", "Twitter(X) Speed", "Twitter(X) 测速"),
-        ("Mode_Telegram", "Telegram 速度測定", "Telegram Speed", "Telegram 测速"),
-        ("Mode_Cloudflare", "Cloudflare 速度測定", "Cloudflare Speed", "Cloudflare 测速"),
-        ("Mode_CustomUrl", "カスタム URL 速度測定", "Custom URL Speed", "自定义 URL 测速"),
+        // --- 4. テストモード（全言語で英語表記に統一） ---
+        ("Mode_Ping204", "Gstatic Ping (204)", "Gstatic Ping (204)", "Gstatic Ping (204)"),
+        ("Mode_GoogleSpeed", "Google Speed Test", "Google Speed Test", "Google Speed Test"),
+        ("Mode_YtRegion", "YouTube Region", "YouTube Region", "YouTube Region"),
+        ("Mode_YtBoth", "YouTube Speed Test", "YouTube Speed Test", "YouTube Speed Test"),
+        ("Mode_Gemini", "Gemini Unlock", "Gemini Unlock", "Gemini Unlock"),
+        ("Mode_Antigravity", "Antigravity Unlock", "Antigravity Unlock", "Antigravity Unlock"),
+        ("Mode_GitHub", "GitHub Speed Test", "GitHub Speed Test", "GitHub Speed Test"),
+        ("Mode_Twitter", "Twitter(X) Speed Test", "Twitter(X) Speed Test", "Twitter(X) Speed Test"),
+        ("Mode_Telegram", "Telegram Speed Test", "Telegram Speed Test", "Telegram Speed Test"),
+        ("Mode_Cloudflare", "Cloudflare Speed Test", "Cloudflare Speed Test", "Cloudflare Speed Test"),
+        ("Mode_CustomUrl", "Custom Speed Test", "Custom Speed Test", "Custom Speed Test"),
 
         // --- 5. ツールチップ ---
+        ("Tip_SplitView", "結果一覧を左右に分割して比較表示します", "Split results side-by-side for comparison", "左右分屏对比测试结果"),
         ("Tip_CloseTab", "タブを閉じる（中クリックでも可）", "Close tab (or middle-click)", "关闭标签页（支持中键点击）"),
         ("Tip_LoadResults", "保存済みの結果 JSON を新しいタブで開く", "Open saved result JSON in a new tab", "在新标签页中打开已保存的 JSON 结果"),
         ("Tip_SplitterHorizontal", "ドラッグして左右の幅を調整", "Drag to resize width", "拖动调整左右宽度"),
@@ -149,6 +175,8 @@ public static class LocalizationService
         ("Tip_ClearExclude", "除外条件をクリア", "Clear exclude filter", "清除排除条件"),
         ("Tip_RouterApiUrl", "ルーター Mihomo 外部コントローラー URL", "Router Mihomo External Controller URL", "路由器 Mihomo 外部控制器 URL"),
         ("Tip_RouterSecret", "API Secret（未設定なら空欄）", "API Secret (optional)", "API Secret（未设置留空）"),
+        ("Tip_AddRouterGroup", "MC2 のノードグループ / ポリシーグループを追加", "Add MC2 node/policy group", "添加 MC2 节点组 / 策略组"),
+        ("Tip_RemoveRouterGroup", "このグループを表示から削除", "Remove this group from list", "从列表中移除此策略组"),
         ("Tip_UpdateMihomo", "GitHub から最新の mihomo.exe を取得", "Update mihomo.exe from GitHub", "从 GitHub 更新最新版 mihomo.exe"),
         ("Tip_UpdateYtDlp", "GitHub から最新の yt-dlp.exe を取得", "Update yt-dlp.exe from GitHub", "从 GitHub 更新最新版 yt-dlp.exe"),
 
@@ -175,23 +203,25 @@ public static class LocalizationService
         ("Col_Peak", "最高速度", "Peak", "峰值速度"),
         ("Col_Received", "受信量", "Received", "已接收"),
         ("Col_IPv4", "IPv4", "IPv4", "IPv4"),
-        ("Col_Response", "応答", "Latency", "延迟"),
         ("Col_IPv6", "IPv6", "IPv6", "IPv6"),
+        ("Col_Response", "応答", "Latency", "延迟"),
+        ("Col_Startup", "初回受信", "Startup", "首包耗时"),
         ("Col_Details", "詳細", "Details", "详情"),
         ("Row_TwitterImg", "└ 画像 (pbs.twimg.com)", "└ Image (pbs.twimg.com)", "└ 图片 (pbs.twimg.com)"),
         ("Row_TwitterVid", "└ 動画 (video.twimg.com)", "└ Video (video.twimg.com)", "└ 视频 (video.twimg.com)"),
 
         // --- 8. ステータスバー・集計サマリー ---
-        ("Status_Init", "サブスクを読み込んでください", "Load a subscription to begin", "请先导入订阅"),
+        ("Status_Init", "プロファイルを読み込んでください", "Load a profile to begin", "请先导入配置文件"),
         ("Status_Ready", "完了", "Ready", "完成"),
-        ("Status_Cancelled", "中止しました", "Cancelled", "已取消"),
         ("Status_Cancelling", "中止処理中...", "Cancelling...", "正在取消..."),
+        ("Status_Cancelled", "中止しました", "Cancelled", "已取消"),
         ("Status_RowCancelled", "中止", "Cancelled", "已取消"),
         ("Status_Measuring", "計測中...", "Testing...", "测速中..."),
         ("Status_Waiting", "待機中", "Waiting", "等待中"),
         ("Status_ErrorExit", "エラー終了", "Finished with error", "异常结束"),
         ("Status_LoadError", "読込エラー", "Load error", "加载失败"),
         ("Status_ToolError", "ツール取得エラー", "Tool download error", "组件下载失败"),
+        ("Status_TgSetupCancelled", "Telegram 設定をキャンセルしました", "Telegram setup cancelled", "已取消 Telegram 配置"),
         ("Status_LoadingLocalYaml", "ローカル YAML を読込中...", "Loading cached YAML...", "正在读取本地 YAML..."),
         ("Status_UpdatingSub", "サブスクを更新中...", "Updating subscription...", "正在更新订阅..."),
         ("Status_StartingMihomo", "Mihomo を起動中...", "Starting Mihomo...", "正在启动 Mihomo..."),
@@ -200,7 +230,6 @@ public static class LocalizationService
         ("Status_ParallelCheck", "並列判定中 ({0}/{1})", "Parallel check ({0}/{1})", "并发检测中 ({0}/{1})"),
         ("Status_TestingNode", "測定中 ({0}/{1}): {2}", "Testing ({0}/{1}): {2}", "测试中 ({0}/{1}): {2}"),
         ("Status_YtSpeedNode", "[速度] ({0}/{1}): {2}", "[Speed] ({0}/{1}): {2}", "[测速] ({0}/{1}): {2}"),
-        ("Status_YtRegionNode", "[送中] ({0}/{1}): {2}", "[Region] ({0}/{1}): {2}", "[送中] ({0}/{1}): {2}"),
         ("Status_GoogleNode", "Google 計測 ({0}/{1}): {2}", "Google ({0}/{1}): {2}", "Google 测速 ({0}/{1}): {2}"),
         ("Status_TwitterNode", "Twitter 計測 ({0}/{1}): {2}", "Twitter ({0}/{1}): {2}", "Twitter 测速 ({0}/{1}): {2}"),
         ("Status_MihomoUpdated", "mihomo.exe を更新しました", "mihomo.exe updated", "mihomo.exe 已更新"),
@@ -214,13 +243,13 @@ public static class LocalizationService
         ("Status_RouterSwitchedFmt", "切替済: [{0}] -> {1}", "Switched: [{0}] -> {1}", "已切换: [{0}] -> {1}"),
         ("Status_RouterSwitchFailFmt", "切替失敗: {0}", "Switch failed: {0}", "切换失败: {0}"),
         ("Status_RouterAssignDoneFmt", "ルーター切替 [{0}]: {1} -> {2}", "Router [{0}]: {1} -> {2}", "路由器切换 [{0}]: {1} -> {2}"),
+        ("Status_ClosedConnSuffixFmt", " (接続切断: {0}件)", " (Closed: {0})", " (断开连接: {0}条)"),
         ("Source_LocalYaml", "ローカル", "Cached", "本地缓存"),
         ("Source_Updated", "更新", "Updated", "已更新"),
         ("Source_Downloaded", "新規", "New", "新下载"),
         ("Summary_PingFmt", "OK: {0} / DEAD: {1}", "OK: {0} / DEAD: {1}", "可用: {0} / 失效: {1}"),
         ("Summary_RegionFmt", "OK: {0} / CN: {1} / DEAD: {2}", "OK: {0} / CN: {1} / DEAD: {2}", "OK: {0} / 送中: {1} / 失效: {2}"),
         ("Summary_GeminiFmt", "OK: {0} / NG: {1} / DEAD: {2}", "OK: {0} / NG: {1} / DEAD: {2}", "OK: {0} / NG: {1} / 失效: {2}"),
-        ("Summary_YtBothFmt", "OK: {0} / CN: {1} / DEAD: {2} / 速度OK: {3}", "OK: {0} / CN: {1} / DEAD: {2} / Speed OK: {3}", "OK: {0} / 送中: {1} / 失效: {2} / 测速成功: {3}"),
         ("Summary_SpeedFmt", "成功: {0} / 失敗: {1}", "OK: {0} / Failed: {1}", "成功: {0} / 失败: {1}"),
 
         // --- 9. 測定ステージ・詳細結果 ---
@@ -232,7 +261,6 @@ public static class LocalizationService
         ("Stage_YtFormatFmt", "形式確定 ({0}) / 接続中...", "Format ({0}) / Connecting...", "选定格式 ({0}) / 连接中..."),
         ("Stage_YtConnectingCdn", "動画 CDN 接続中...", "Connecting video CDN...", "连接视频 CDN..."),
         ("Stage_YtReceivingFmt", "受信中 {0:F1}MB", "Receiving {0:F1}MB", "接收中 {0:F1}MB"),
-        ("Stage_YtCheckingRegion", "YouTube 地域判定中...", "Checking region...", "检测 YouTube 地区..."),
         ("Stage_DirectDownloading", "ダウンロード計測中...", "Downloading...", "下载测速中..."),
         ("Stage_TwConnecting", "x.com 接続中...", "Connecting x.com...", "连接 x.com..."),
         ("Stage_TwSiteDone", "x.com 完了", "x.com done", "x.com 完成"),
@@ -243,11 +271,8 @@ public static class LocalizationService
         ("Stage_GoogleMeasuring", "Google CDN 計測中...", "Testing Google CDN...", "测量 Google CDN..."),
         ("Status_TgSocksConnectingFmt", "SOCKS5 接続中 ({0}:{1})...", "Connecting SOCKS5 ({0}:{1})...", "连接 SOCKS5 ({0}:{1})..."),
         ("Status_TgHandshakeFmt", "接続済 ({0}) / ハンドシェイク中...", "Connected ({0}) / Handshaking...", "已连接 ({0}) / MTProto 握手中..."),
-        ("Status_TgIpv6FallbackFmt", "IPv4失敗 ({0}) → IPv6接続中 ([{1}]:{2})...", "IPv4 failed ({0}) -> Trying IPv6 ([{1}]:{2})...", "IPv4失败 ({0}) -> 尝试 IPv6 ([{1}]:{2})..."),
-        ("Status_TgIpv6HandshakeFmt", "IPv6接続済 ([{0}]) / ハンドシェイク中...", "IPv6 connected ([{0}]) / Handshaking...", "IPv6已连接 ([{0}]) / MTProto 握手中..."),
         ("Status_TgCheckingLogin", "ログイン確認中...", "Checking login...", "检查登录状态..."),
         ("Status_TgFetchingMsgFmt", "メッセージ取得中 ({0}/{1})...", "Fetching message ({0}/{1})...", "获取消息 ({0}/{1})..."),
-        ("Status_TgDownloadingFmt", "受信開始 (DC{0})...", "Downloading (DC{0})...", "开始下载 (DC{0})..."),
         ("Detail_DualOkFmt", "v4: {0:F0} ms / v6: {1:F0} ms", "v4: {0:F0} ms / v6: {1:F0} ms", "v4: {0:F0} ms / v6: {1:F0} ms"),
         ("Detail_DualV4OnlyFmt", "v4: {0:F0} ms (v6不可)", "v4: {0:F0} ms (no v6)", "v4: {0:F0} ms (无v6)"),
         ("Detail_DualV6OnlyFmt", "v6: {0:F0} ms (v4不可)", "v6: {0:F0} ms (no v4)", "v6: {0:F0} ms (无v4)"),
@@ -262,15 +287,17 @@ public static class LocalizationService
         ("Detail_GemUnsupportedFmt", "非対応地域 (地域: {0} / HTTP {1})", "Unsupported (Region: {0} / HTTP {1})", "不支持地区 (地区: {0} / HTTP {1})"),
         ("Detail_GemUnlockedFmt", "利用可能 (地域: {0})", "Unlocked (Region: {0})", "已解锁 (地区: {0})"),
         ("Detail_GemUndeterminedFmt", "判定不可 (地域: {0} / HTTP {1})", "Undetermined (Region: {0} / HTTP {1})", "无法判定 (地区: {0} / HTTP {1})"),
-        ("Detail_ConnClosed", "接続終了済", "Closed", "连接已关闭"),
+        ("Detail_AgOkFmt", "到達OK (地域: {0})", "Reachable (Region: {0})", "可访问 (地区: {0})"),
+        ("Detail_AgConsentFmt", "到達OK / 同意画面 (地域: {0})", "Reachable / Consent (Region: {0})", "可访问 / 同意页 (地区: {0})"),
+        ("Detail_AgUnsupportedFmt", "非対応地域 (地域: {0} / HTTP {1})", "Unsupported (Region: {0} / HTTP {1})", "不支持地区 (地区: {0} / HTTP {1})"),
+        ("Detail_AgApiFailFmt", "API到達不可 (地域: {0} / API HTTP {1})", "API unreachable (Region: {0} / API HTTP {1})", "API 不可达 (地区: {0} / API HTTP {1})"),
+        ("Detail_AgUndeterminedFmt", "判定不可 (地域: {0} / HTTP {1})", "Undetermined (Region: {0} / HTTP {1})", "无法判定 (地区: {0} / HTTP {1})"),
         ("Detail_DirectTimeout", "タイムアウト / 応答不良", "Timeout / Poor response", "超时 / 响应异常"),
-        ("Detail_YtTimeout", "動画DLタイムアウト / 応答不良", "Video download timeout", "视频下载超时"),
         ("Detail_TwSiteOkFmt", "[サイト] x.com (HTTP {0}) / TTFB {1:F0}ms", "[Site] x.com (HTTP {0}) / TTFB {1:F0}ms", "[网页] x.com (HTTP {0}) / 首包 {1:F0}ms"),
         ("Detail_TwSiteNgFmt", "[サイト] HTTP {0} / 制限", "[Site] HTTP {0} / Restricted", "[网页] HTTP {0} / 受限"),
         ("Detail_TwImgOkFmt", "[画像] 3並列 / TTFB {0:F0}ms / DL {1:F2}s", "[Image] 3-conn / TTFB {0:F0}ms / DL {1:F2}s", "[图片] 3并发 / 首包 {0:F0}ms / 下载 {1:F2}s"),
         ("Detail_TwVidOkFmt", "[動画] 3並列 / TTFB {0:F0}ms / DL {1:F2}s", "[Video] 3-conn / TTFB {0:F0}ms / DL {1:F2}s", "[视频] 3并发 / 首包 {0:F0}ms / 下载 {1:F2}s"),
         ("Detail_TgUrlInvalid", "URL形式不正 (例: https://t.me/channel/123)", "Invalid URL (e.g. https://t.me/channel/123)", "URL格式错误 (例: https://t.me/channel/123)"),
-        ("Detail_TgChannelNotFound", "公開チャンネルが見つかりません", "Public channel not found", "未找到公开频道"),
         ("Detail_TgNoMedia", "メッセージに動画・ファイルがありません", "No media found in message", "消息中无视频或文件"),
         ("Detail_TgRecvTimeout", "受信タイムアウト", "Receive timeout", "接收数据超时"),
         ("Detail_TgConnTimeout", "接続タイムアウト", "Connection timeout", "连接超时"),
@@ -295,12 +322,11 @@ public static class LocalizationService
         ("Log_ParallelDoneFmt", "並列判定完了: {0} 件", "Parallel check done: {0} nodes", "并发检测完成: {0} 个节点"),
         ("Log_AllTestsDone", "すべての測定が完了しました", "All tests completed", "所有测试已完成"),
         ("Log_CancelledByUser", "測定を中止しました", "Cancelled by user", "已取消测试"),
+        ("Log_TgSetupCancelled", "Telegram 設定をキャンセルしました", "Telegram setup cancelled", "已取消 Telegram 配置"),
         ("Log_ExecErrorFmt", "実行エラー: {0}", "Execution error: {0}", "执行错误: {0}"),
         ("Log_TotalTrafficMbFmt", "{0} (通信量: {1:F1} MB)", "{0} (Data: {1:F1} MB)", "{0} (流量: {1:F1} MB)"),
         ("Log_TotalTrafficGbFmt", "{0} (通信量: {1:F1} MB / {2:F2} GB)", "{0} (Data: {1:F1} MB / {2:F2} GB)", "{0} (流量: {1:F1} MB / {2:F2} GB)"),
         ("Log_SpeedDoneFmt", "完了 (平均 {0:F2} MB/s / {1:F1} MB)", "Done (Avg {0:F2} MB/s / {1:F1} MB)", "完成 (平均 {0:F2} MB/s / {1:F1} MB)"),
-        ("Log_RegionDoneFmt", "完了 ({0})", "Done ({0})", "完成 ({0})"),
-        ("Log_Timeout", "タイムアウト", "Timeout", "超时"),
         ("Log_GoogleProbing", "Google 応答 & IP 判定中...", "Probing Google & IP...", "检测 Google 响应与 IP..."),
         ("Log_TwitterProbing", "X サイト・画像・動画 CDN 計測中...", "Probing X site, image & video CDN...", "检测 X 网页、图片与视频 CDN..."),
         ("Log_ResultSavedFmt", "結果を保存しました: {0} ({1} 件)", "Saved results: {0} ({1} rows)", "已保存结果: {0} ({1} 条)"),
@@ -315,8 +341,8 @@ public static class LocalizationService
 
         // --- 11. ダイアログ ---
         ("Dlg_AbortConfirm", "測定を中止しますか？", "Stop the running test?", "确定要中止当前测试吗？"),
-        ("Dlg_MissingSubUrl", "サブスク URL を入力してください。", "Enter a subscription URL.", "请输入订阅链接 URL。"),
-        ("Dlg_NoSubLoaded", "先にサブスクを読み込んでください。", "Load a subscription first.", "请先导入订阅。"),
+        ("Dlg_MissingSubUrl", "プロファイル URL を入力してください。", "Enter a profile URL.", "请输入配置文件 URL。"),
+        ("Dlg_NoSubLoaded", "先にプロファイルを読み込んでください。", "Load a profile first.", "请先导入配置文件。"),
         ("Dlg_NoNodeSelected", "ノードを 1 件以上選択してください。", "Select at least 1 node.", "请至少选择 1 个节点。"),
         ("Dlg_MissingTargetUrl", "テスト URL を入力してください。", "Enter a target URL.", "请输入测试 URL。"),
         ("Dlg_SelectMihomo", "mihomo.exe を選択", "Select mihomo.exe", "选择 mihomo.exe"),
@@ -338,6 +364,9 @@ public static class LocalizationService
         ("Dlg_RouterNodeNotFoundFmt", "ルーターのグループ [{0}] にノードが見つかりません。\n\n選択: {1}\n詳細: {2}{3}", "Node not found in router group [{0}].\n\nSelected: {1}\nDetail: {2}{3}", "路由器策略组 [{0}] 中未找到该节点。\n\n已选: {1}\n详情: {2}{3}"),
         ("Dlg_RouterNodeSampleHeaderFmt", "\n\n【[{0}] 内のノード例（全{1}件）】\n• ", "\n\n[Sample nodes in [{0}] ({1} total)]\n• ", "\n\n【[{0}] 内节点示例（共 {1} 个）】\n• "),
         ("Dlg_RouterConnErrFmt", "ルーター接続エラー:\n{0}", "Router connection failed:\n{0}", "路由器连接失败:\n{0}"),
+        ("Dlg_AddRouterGroupTitle", "MC2 グループの追加", "Add MC2 Group", "添加 MC2 策略组"),
+        ("Dlg_AddRouterGroupPrompt", "追加するノードグループ / ポリシーグループを選択してください:", "Select node/policy groups to add:", "请选择要添加的节点组 / 策略组:"),
+        ("Dlg_NoMoreRouterGroups", "追加できる未表示のグループはありません。", "No additional groups available to add.", "没有可添加的其他策略组。"),
 
         // --- 12. Telegram 初期設定・認証 ---
         ("Tg_SetupTitle", "Telegram 初期設定", "Telegram Setup", "Telegram 初始配置"),
@@ -356,3 +385,4 @@ public static class LocalizationService
         ("Tg_2faPrompt", "2段階認証パスワードを入力:", "Enter your 2FA password:", "请输入两步验证密码:")
     ];
 }
+

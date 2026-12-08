@@ -7,15 +7,22 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ApplicationIcon>MC2CheckerGui.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
+    <!-- 必要な言語サテライトリソースのみ同梱し、不要な多言語アセンブリを除外 -->
+    <SatelliteResourceLanguages>ja;en;zh-Hans</SatelliteResourceLanguages>
   </PropertyGroup>
 
-  <!-- 発行（Publish）時のみ単一ファイル・自己完結設定を適用 -->
-  <PropertyGroup Condition="'$(PublishProtocol)' != '' or ('$(IsPublishable)' == 'true' and '$(BuildingInsideVisualStudio)' != 'true')">
-    <PublishSingleFile>true</PublishSingleFile>
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+  </PropertyGroup>
+
+  <!-- 発行（Publish）時は自己完結・単一ファイル圧縮・ReadyToRun を一貫適用 -->
+  <PropertyGroup Condition="'$(PublishProtocol)' != '' or '$(_IsPublishing)' == 'true'">
     <SelfContained>true</SelfContained>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <PublishSingleFile>true</PublishSingleFile>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <PublishReadyToRun>true</PublishReadyToRun>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
   </PropertyGroup>
@@ -26,7 +33,10 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="WTelegramClient" Version="4.4.12" />
+    <PackageReference Include="Emoji.Wpf" Version="0.3.4" />
+    <PackageReference Include="TDLib" Version="1.8.71" />
+    <PackageReference Include="TDLib.Api" Version="1.8.71" />
+    <PackageReference Include="tdlib.native.win-x64" Version="1.8.71" />
   </ItemGroup>
 
 </Project>
