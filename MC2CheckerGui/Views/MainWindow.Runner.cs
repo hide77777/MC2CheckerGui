@@ -161,6 +161,7 @@ public partial class MainWindow
             _runningTab = null;
             if (!_isClosed)
             {
+                RefreshAfterMeasurementUpdate(runTab, syncSelectionImmediately: true);
                 SaveTabsSession();
                 SetRunningState(false);
                 UpdateSelectedCount();
@@ -373,6 +374,33 @@ public partial class MainWindow
         string effectiveTargetUrl = targetUrl;
         bool githubRedirectResolved = false;
         string? resolvedYtStreamUrl = null;
+        bool ytCookieRefreshAttemptedInSession = false;
+
+        async Task<bool> TryRefreshYtCookiesForSessionAsync(CancellationToken token)
+        {
+            // 同一測定セッション中に何度も自動更新やポップアップが走らないよう最大 1 回に制限
+            if (ytCookieRefreshAttemptedInSession)
+                return false;
+            ytCookieRefreshAttemptedInSession = true;
+
+            Action<string> logUi = msg => _ = Dispatcher.InvokeAsync(() => AppendLog(msg));
+
+            var silent = await YouTubeCookieService.TrySilentRefreshAsync(
+                this, LocalMihomoService.LocalProxyPort, token, logUi);
+            if (silent.Refreshed)
+                return true;
+
+            if (!string.IsNullOrEmpty(silent.ErrorMessage))
+                logUi($"[Cookie] WebView2 自動更新エラー: {silent.ErrorMessage}");
+
+            if (silent.NeedsLogin)
+            {
+                return await YouTubeCookieDialog.PromptAndAcquireCookiesAsync(
+                    this, LocalMihomoService.LocalProxyPort, token, logUi);
+            }
+
+            return false;
+        }
 
         if (mode == "YT_SPEED" && targetNodes.Count > 0 && !string.IsNullOrWhiteSpace(ytdlpPath))
         {
@@ -387,7 +415,9 @@ public partial class MainWindow
                 await Task.Delay(50, ct);
                 AppendLog($"[事前解析] {probeNode} -> ストリーム直リンク解決中...");
                 var ytResolved = await SpeedTestService.ResolveYtDlpStreamUrlAsync(
-                    ytdlpPath, LocalMihomoService.LocalProxyPort, targetUrl, ct);
+                    ytdlpPath, LocalMihomoService.LocalProxyPort, targetUrl, ct,
+                    onLog: msg => _ = Dispatcher.InvokeAsync(() => AppendLog(msg)),
+                    refreshCookiesAsync: TryRefreshYtCookiesForSessionAsync);
                 if (ytResolved.Ok)
                 {
                     resolvedYtStreamUrl = ytResolved.StreamUrl;
@@ -521,7 +551,7 @@ public partial class MainWindow
                                     var ipTag = FormatIpLogTag(row.Ipv4, row.Ipv6);
                                     AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [OK]{ipTag} Avg {direct.AvgMbs:F2} MB/s | Peak {direct.PeakMbs:F2} MB/s (Direct) DL時間：{directElapsedSec:F1} s");
                                     UpdateTabSummary(runTab, LocalizationService.Format("Summary_SpeedFmt", speedOkCount, deadCount));
-                                    RefreshSortIfNeeded(runTab);
+                                    RefreshAfterMeasurementUpdate(runTab);
                                     break;
                                 }
 
@@ -581,7 +611,9 @@ public partial class MainWindow
                                             if (activeVer == "IPv6") row.Ipv6LatencyMs = ms;
                                             else row.Ipv4LatencyMs = ms;
                                         });
-                                    });
+                                    },
+                                    onLog: msg => _ = Dispatcher.InvokeAsync(() => AppendLog(msg)),
+                                    refreshCookiesAsync: TryRefreshYtCookiesForSessionAsync);
 
                                 Volatile.Write(ref nodeRunActive, 0);
                                 SetTimerTarget(null, "");
@@ -594,7 +626,7 @@ public partial class MainWindow
                                     row.Detail = spd.ErrorDetail;
                                     AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [DEAD] {spd.ErrorDetail}");
                                     UpdateTabSummary(runTab, LocalizationService.Format("Summary_SpeedFmt", speedOkCount, deadCount));
-                                    RefreshSortIfNeeded(runTab);
+                                    RefreshAfterMeasurementUpdate(runTab);
                                     break;
                                 }
 
@@ -627,7 +659,7 @@ public partial class MainWindow
                                 var ipTag = FormatIpLogTag(row.Ipv4, row.Ipv6);
                                 AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [OK]{ipTag} Avg {spd.AvgMbs:F2} MB/s | Peak {spd.PeakMbs:F2} MB/s");
                                 UpdateTabSummary(runTab, LocalizationService.Format("Summary_SpeedFmt", speedOkCount, deadCount));
-                                RefreshSortIfNeeded(runTab);
+                                RefreshAfterMeasurementUpdate(runTab);
                             }
                             break;
                         }
@@ -711,7 +743,7 @@ public partial class MainWindow
                                 AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [DEAD] {spd.ErrorDetail}");
                             }
                             UpdateTabSummary(runTab, LocalizationService.Format("Summary_SpeedFmt", speedOkCount, deadCount));
-                            RefreshSortIfNeeded(runTab);
+                            RefreshAfterMeasurementUpdate(runTab);
                             break;
                         }
 
@@ -795,7 +827,7 @@ public partial class MainWindow
 
                             AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [Site:{(site.Ok ? "OK" : "DEAD")} {site.AvgMbs:F2}MB/s | Img:{(img.Ok ? "OK" : "DEAD")} {img.AvgMbs:F2}MB/s | Vid:{(vid.Ok ? "OK" : "DEAD")} {vid.AvgMbs:F2}MB/s]");
                             UpdateTabSummary(runTab, LocalizationService.Format("Summary_SpeedFmt", speedOkCount, deadCount));
-                            RefreshSortIfNeeded(runTab);
+                            RefreshAfterMeasurementUpdate(runTab);
                             break;
                         }
 
@@ -958,7 +990,7 @@ public partial class MainWindow
                                 AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [DEAD] {tg.ErrorDetail}");
                             }
                             UpdateTabSummary(runTab, LocalizationService.Format("Summary_SpeedFmt", speedOkCount, deadCount));
-                            RefreshSortIfNeeded(runTab);
+                            RefreshAfterMeasurementUpdate(runTab);
                             break;
                         }
 
@@ -1032,7 +1064,7 @@ public partial class MainWindow
                                 AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [OK]{ipTag} Avg {gSpeed.AvgMbs:F2} MB/s | Peak {gSpeed.PeakMbs:F2} MB/s ({row.Detail})");
                             }
                             UpdateTabSummary(runTab, LocalizationService.Format("Summary_SpeedFmt", speedOkCount, deadCount));
-                            RefreshSortIfNeeded(runTab);
+                            RefreshAfterMeasurementUpdate(runTab);
                             break;
                         }
                 }

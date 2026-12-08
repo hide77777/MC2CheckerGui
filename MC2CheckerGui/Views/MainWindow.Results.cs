@@ -172,10 +172,10 @@ public partial class MainWindow
             LblSummary.Content = summary;
     }
 
-    private void RefreshSortIfNeeded(ResultTabItem targetTab)
+    private void RefreshAfterMeasurementUpdate(ResultTabItem targetTab, bool syncSelectionImmediately = false)
     {
-        LeftResultPane.RefreshSortIfNeeded(targetTab);
-        RightResultPane.RefreshSortIfNeeded(targetTab);
+        LeftResultPane.RefreshAfterRowUpdate(targetTab, syncSelectionImmediately);
+        RightResultPane.RefreshAfterRowUpdate(targetTab, syncSelectionImmediately);
     }
 
     private void ScrollActiveRunRowIntoView(ResultTabItem runTab, MeasureResult row)

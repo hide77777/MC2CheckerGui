@@ -361,12 +361,3 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
-
-MC2CheckerGui/bin/
-!MC2CheckerGui/bin/Release/
-!MC2CheckerGui/bin/Release/net11.0-windows/
-!MC2CheckerGui/bin/Release/net11.0-windows/MC2CheckerGui.exe
-!MC2CheckerGui/bin/Release/net11.0-windows/MC2CheckerGui.dll
-!MC2CheckerGui/bin/Release/net11.0-windows/MC2CheckerGui.runtimeconfig.json
-!MC2CheckerGui/bin/Release/net11.0-windows/MC2CheckerGui.deps.json
-!MC2CheckerGui/bin/Release/net11.0-windows/WTelegramClient.dll

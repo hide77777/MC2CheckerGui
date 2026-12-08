@@ -13,6 +13,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Media3D;
 using System.Windows.Threading;
 
 namespace MC2CheckerGui.Views.Controls;
@@ -50,6 +51,10 @@ public partial class ResultPaneControl : UserControl
     private bool _suppressTabSelection;
     private bool _suppressFilterSync;
     private bool _suppressSplitToggle;
+
+    private MeasureResult? _contextMenuRow;
+    private DataGridTextColumn? _contextMenuColumn;
+    private string? _contextMenuCellText;
 
     public int PaneIndex { get; set; }
     public ObservableCollection<ResultTabItem> Tabs { get; } = [];
@@ -302,14 +307,31 @@ public partial class ResultPaneControl : UserControl
         GridResults.UpdateLayout();
     }
 
-    public void RefreshSortIfNeeded(ResultTabItem targetTab)
+    /// <summary>測定行の確定・更新時に、有効なソートおよび絞込/除外フィルタを再評価する。</summary>
+    public void RefreshAfterRowUpdate(ResultTabItem targetTab, bool syncSelectionImmediately = false)
     {
         if (!ReferenceEquals(targetTab, ActiveTab)) return;
-        if (_resultsView is ListCollectionView { CustomSort: ResultComparer comparer } view)
-        {
+
+        if (_resultsView is ListCollectionView { CustomSort: ResultComparer comparer })
             comparer.RebuildCache();
-            view.Refresh();
+
+        bool viewRefreshed = false;
+        bool hasFilter = !string.IsNullOrWhiteSpace(TxtFilter.Text) || !string.IsNullOrWhiteSpace(TxtExclude.Text);
+        if (hasFilter)
+        {
+            _filterDebounceTimer?.Stop();
+            var inc = TxtFilter.Text.Trim();
+            var exc = TxtExclude.Text.Trim();
+            viewRefreshed = ApplyFilter(inc, exc, $"{inc}\n{exc}", syncSelectionImmediately);
         }
+        else if (_matchedIndices != null)
+        {
+            _filterDebounceTimer?.Stop();
+            viewRefreshed = ApplyFilter("", "", "\n", syncSelectionImmediately);
+        }
+
+        if (!viewRefreshed && _resultsView is ListCollectionView { CustomSort: not null } view)
+            view.Refresh();
     }
 
     public void UpdateHeaderCheckBoxState()
@@ -437,7 +459,7 @@ public partial class ResultPaneControl : UserControl
         return cache;
     }
 
-    private void ApplyFilter(string inc, string exc, string key, bool syncSelectionImmediately = false)
+    private bool ApplyFilter(string inc, string exc, string key, bool syncSelectionImmediately = false)
     {
         int version = ++_filterVersion;
         _lastFilterKey = key;
@@ -452,7 +474,7 @@ public partial class ResultPaneControl : UserControl
             if (hadFilter) _resultsView?.Refresh();
             UpdateHeaderCheckBoxState();
             UpdateFilterCount(ActiveResults.Count);
-            return;
+            return hadFilter && _resultsView != null;
         }
 
         var cache = GetOrBuildSearchCache();
@@ -482,8 +504,9 @@ public partial class ResultPaneControl : UserControl
         _matchedIndices = matched;
         _knownIndices = known;
 
-        if (!sameAsBefore)
-            _resultsView?.Refresh();
+        bool refreshed = !sameAsBefore && _resultsView != null;
+        if (refreshed)
+            _resultsView!.Refresh();
 
         UpdateFilterCount(visibleRowCount);
 
@@ -491,7 +514,7 @@ public partial class ResultPaneControl : UserControl
         if (PaneIndex != 0)
         {
             UpdateHeaderCheckBoxState();
-            return;
+            return refreshed;
         }
 
         if (syncSelectionImmediately)
@@ -510,6 +533,8 @@ public partial class ResultPaneControl : UserControl
             _selectionSyncTimer.Stop();
             _selectionSyncTimer.Start();
         }
+
+        return refreshed;
     }
 
     private void SyncFilteredOutSelection()
@@ -774,12 +799,193 @@ public partial class ResultPaneControl : UserControl
 
     private void GridResults_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
     {
+        DataGridCell? cell = null;
+        DataGridRow? row = null;
         var dep = e.OriginalSource as DependencyObject;
-        while (dep != null && dep is not DataGridRow)
-            dep = VisualTreeHelper.GetParent(dep);
+        while (dep != null && (cell == null || row == null))
+        {
+            cell ??= dep as DataGridCell;
+            row ??= dep as DataGridRow;
+            dep = dep is Visual or Visual3D
+                ? VisualTreeHelper.GetParent(dep)
+                : LogicalTreeHelper.GetParent(dep);
+        }
 
-        if (dep is DataGridRow row)
-            GridResults.SelectedItem = row.Item;
+        if (row?.Item is MeasureResult result)
+        {
+            // 複数行選択中で選択済みの行上を右クリックした場合は選択状態を維持する
+            bool keepMultiSelection = GridResults.SelectedItems.Count > 1 && GridResults.SelectedItems.Contains(result);
+            if (!keepMultiSelection)
+            {
+                GridResults.SelectedItems.Clear();
+                GridResults.SelectedItem = result;
+            }
+
+            _contextMenuRow = result;
+            _contextMenuColumn = cell?.Column as DataGridTextColumn;
+            _contextMenuCellText = ExtractCellDisplayText(cell, result);
+        }
+        else
+        {
+            _contextMenuRow = null;
+            _contextMenuColumn = null;
+            _contextMenuCellText = null;
+        }
+    }
+
+    private void GridResults_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        // キーボード操作（Shift+F10 / アプリケーションキー）で開いた場合は選択状態から対象を決定する
+        if (e.CursorLeft < 0 && e.CursorTop < 0)
+        {
+            _contextMenuRow = GridResults.SelectedItem as MeasureResult;
+            _contextMenuColumn = GridResults.CurrentCell.Column as DataGridTextColumn;
+            _contextMenuCellText = _contextMenuRow != null && _contextMenuColumn != null
+                ? FormatColumnValue(_contextMenuColumn, _contextMenuRow)
+                : null;
+        }
+
+        var selectedRows = GetSelectedRowsInDisplayOrder();
+        bool isMultiSelected = selectedRows.Count > 1;
+
+        // 複数行選択時はノード割り当てメニューと分割線を非表示にし、コピー系のみ表示する
+        var assignVisibility = isMultiSelected ? Visibility.Collapsed : Visibility.Visible;
+        foreach (var item in GridResultsContextMenu.Items.OfType<MenuItem>())
+        {
+            if (item.Tag is string)
+                item.Visibility = assignVisibility;
+        }
+        MenuAssignSeparator.Visibility = assignVisibility;
+
+        if (isMultiSelected)
+        {
+            MenuCopyCell.IsEnabled = _contextMenuColumn != null &&
+                selectedRows.Any(r => !string.IsNullOrEmpty(FormatColumnValue(_contextMenuColumn, r)));
+            MenuCopyRow.IsEnabled = true;
+        }
+        else
+        {
+            var targetRow = _contextMenuRow ?? selectedRows.FirstOrDefault();
+            MenuCopyCell.IsEnabled = !string.IsNullOrEmpty(_contextMenuCellText);
+            MenuCopyRow.IsEnabled = targetRow != null;
+        }
+    }
+
+    private void MenuCopyCell_Click(object sender, RoutedEventArgs e)
+    {
+        var selectedRows = GetSelectedRowsInDisplayOrder();
+        if (selectedRows.Count > 1)
+        {
+            if (_contextMenuColumn == null) return;
+            var lines = selectedRows.Select(r => FormatColumnValue(_contextMenuColumn, r)).ToList();
+            if (lines.Any(s => !string.IsNullOrEmpty(s)))
+                TrySetClipboardText(string.Join(Environment.NewLine, lines));
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(_contextMenuCellText))
+            TrySetClipboardText(_contextMenuCellText);
+    }
+
+    private void MenuCopyRow_Click(object sender, RoutedEventArgs e)
+    {
+        var selectedRows = GetSelectedRowsInDisplayOrder();
+        if (selectedRows.Count == 0 && _contextMenuRow != null)
+            selectedRows.Add(_contextMenuRow);
+        if (selectedRows.Count == 0) return;
+
+        var visibleColumns = GridResults.Columns
+            .OrderBy(c => c.DisplayIndex)
+            .Where(c => c.Visibility == Visibility.Visible && c is DataGridTextColumn)
+            .ToList();
+        if (visibleColumns.Count == 0) return;
+
+        var lines = new List<string>(selectedRows.Count);
+        foreach (var row in selectedRows)
+        {
+            var values = new List<string>(visibleColumns.Count);
+            foreach (var col in visibleColumns)
+                values.Add(FormatColumnValue(col, row));
+            lines.Add(string.Join("\t", values));
+        }
+
+        TrySetClipboardText(string.Join(Environment.NewLine, lines));
+    }
+
+    private List<MeasureResult> GetSelectedRowsInDisplayOrder()
+    {
+        var selected = GridResults.SelectedItems.OfType<MeasureResult>().ToList();
+        if (selected.Count <= 1)
+            return selected;
+
+        var selectedSet = new HashSet<MeasureResult>(selected);
+        var ordered = new List<MeasureResult>(selected.Count);
+        foreach (var row in GetVisibleRows())
+        {
+            if (selectedSet.Remove(row))
+                ordered.Add(row);
+        }
+
+        if (selectedSet.Count > 0)
+        {
+            foreach (var row in selected)
+            {
+                if (selectedSet.Remove(row))
+                    ordered.Add(row);
+            }
+        }
+
+        return ordered;
+    }
+
+    private static string? ExtractCellDisplayText(DataGridCell? cell, MeasureResult row)
+    {
+        if (cell?.Column is not DataGridTextColumn)
+            return null;
+
+        if (cell.Content is TextBlock tb)
+            return tb.Text;
+
+        return FormatColumnValue(cell.Column, row);
+    }
+
+    private static string FormatColumnValue(DataGridColumn? column, MeasureResult row)
+    {
+        if (column is not DataGridTextColumn { Binding: Binding binding })
+            return "";
+
+        return binding.Path?.Path switch
+        {
+            nameof(MeasureResult.IndexText) => row.IndexText,
+            nameof(MeasureResult.Node) => row.Node ?? "",
+            nameof(MeasureResult.Status) => row.Status ?? "",
+            nameof(MeasureResult.RegionCode) => row.RegionCode ?? "",
+            nameof(MeasureResult.AvgSpeed) => row.AvgSpeed.HasValue ? $"{row.AvgSpeed.Value:F2} MB/s" : "-",
+            nameof(MeasureResult.PeakSpeed) => row.PeakSpeed.HasValue ? $"{row.PeakSpeed.Value:F2} MB/s" : "-",
+            nameof(MeasureResult.TotalMb) => row.TotalMb.HasValue ? $"{row.TotalMb.Value:F1} MB" : "-",
+            nameof(MeasureResult.Ipv4) => row.Ipv4 ?? "",
+            nameof(MeasureResult.Ipv4Host) => row.Ipv4Host ?? "",
+            nameof(MeasureResult.Ipv4LatencyMs) => row.Ipv4LatencyMs.HasValue ? $"{row.Ipv4LatencyMs.Value:F0} ms" : "-",
+            nameof(MeasureResult.Ipv6) => row.Ipv6 ?? "",
+            nameof(MeasureResult.Ipv6Host) => row.Ipv6Host ?? "",
+            nameof(MeasureResult.Ipv6LatencyMs) => row.Ipv6LatencyMs.HasValue ? $"{row.Ipv6LatencyMs.Value:F0} ms" : "-",
+            nameof(MeasureResult.StartupSec) => row.StartupSec.HasValue ? $"{row.StartupSec.Value:F2} s" : "-",
+            nameof(MeasureResult.Detail) => row.Detail ?? "",
+            _ => ""
+        };
+    }
+
+    private static void TrySetClipboardText(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return;
+        try
+        {
+            Clipboard.SetText(text);
+        }
+        catch
+        {
+            try { Clipboard.SetDataObject(text, copy: false); } catch { }
+        }
     }
 
     private void MenuAssignRouterGroup_Click(object sender, RoutedEventArgs e)

@@ -190,6 +190,8 @@ public static class LocalizationService
         ("Menu_SetGitHub", "GitHub に割り当て", "Assign to GitHub", "指定到 GitHub"),
         ("Menu_SetChat", "Chat に割り当て", "Assign to Chat", "指定到 Chat"),
         ("Menu_SetTwitter", "Twitter(X) に割り当て", "Assign to Twitter(X)", "指定到 Twitter(X)"),
+        ("Menu_Copy", "コピー", "Copy", "复制"),
+        ("Menu_CopyAll", "全てコピー", "Copy All", "复制全部"),
         ("Tab_DefaultTitle", "測定結果", "Results", "测试结果"),
         ("Menu_TabClose", "閉じる", "Close", "关闭"),
         ("Menu_TabCloseOthers", "他のタブを閉じる", "Close Others", "关闭其他标签页"),
@@ -382,7 +384,22 @@ public static class LocalizationService
         ("Tg_CodeTitle", "Telegram 認証コード", "Telegram Verification Code", "Telegram 验证码"),
         ("Tg_CodePrompt", "Telegram に届いた認証コードを入力:", "Enter the verification code sent to Telegram:", "请输入 Telegram 收到的验证码:"),
         ("Tg_2faTitle", "Telegram 2段階認証", "Telegram 2FA", "Telegram 两步验证"),
-        ("Tg_2faPrompt", "2段階認証パスワードを入力:", "Enter your 2FA password:", "请输入两步验证密码:")
+        ("Tg_2faPrompt", "2段階認証パスワードを入力:", "Enter your 2FA password:", "请输入两步验证密码:"),
+
+        // --- 13. YouTube Cookie 自動更新・アプリ内ログイン ---
+        ("YtCookie_PromptTitle", "YouTube Cookie の更新", "Refresh YouTube Cookies", "更新 YouTube Cookie"),
+        ("YtCookie_PromptMsg", "YouTube の Bot 判定を回避するため、アプリ内ブラウザで YouTube にログインして最新の Cookie を取得しますか？\n\n※セキュリティ上、普段使いではないサブアカウントでのログインを推奨します。", "YouTube bot verification was triggered. Open the built-in browser to sign in to YouTube and refresh cookies?\n\n* Using a secondary/throwaway Google account is recommended.", "检测到 YouTube 人机验证。是否打开内置浏览器登录 YouTube 以获取最新 Cookie？\n\n※ 出于安全考虑，建议使用非主力测试账号登录。"),
+        ("YtCookie_WinTitle", "YouTube ログイン (Cookie 取得)", "YouTube Sign-In (Acquire Cookies)", "YouTube 登录 (获取 Cookie)"),
+        ("YtCookie_Guide", "下の画面で YouTube にログイン後、「Cookie を保存して続行」をクリックしてください。（※サブアカウント推奨・次回以降は自動で Cookie が更新されます）", "Sign in to YouTube below, then click \"Save Cookies & Continue\". (Secondary account recommended; future refreshes run automatically.)", "请在下方登录 YouTube，然后点击“保存 Cookie 并继续”。（建议使用小号；后续将自动刷新 Cookie）"),
+        ("YtCookie_StatusLoading", "ブラウザを初期化中...", "Initializing browser...", "正在初始化浏览器..."),
+        ("YtCookie_StatusWaitingLogin", "ログイン待機中... 右上の「ログイン」または下のボタンからサインインしてください", "Waiting for sign-in... Click Sign in on YouTube or use the button below.", "等待登录... 请在页面右上角或点击下方按钮登录"),
+        ("YtCookie_StatusLoggedIn", "✓ ログインを検出しました。「Cookie を保存して続行」をクリックしてください", "✓ Sign-in detected. Click \"Save Cookies & Continue\".", "✓ 已检测到登录状态，请点击“保存 Cookie 并继续”"),
+        ("YtCookie_BtnSignIn", "ログインページを開く", "Open Sign-In Page", "打开登录页面"),
+        ("YtCookie_BtnSave", "Cookie を保存して続行", "Save Cookies & Continue", "保存 Cookie 并继续"),
+        ("YtCookie_NotLoggedInConfirm", "YouTube へのログイン Cookie がまだ検出されていません。このまま保存しますか？", "YouTube login cookies have not been detected yet. Save anyway?", "尚未检测到 YouTube 登录 Cookie，仍要继续保存吗？"),
+        ("YtCookie_SaveFailed", "Cookie の取得に失敗しました。ページ読み込み完了後にもう一度お試しください。", "Failed to export cookies. Wait for the page to finish loading and try again.", "导出 Cookie 失败，请等待页面加载完成后重试。"),
+        ("YtCookie_InitFailed", "ブラウザの初期化に失敗しました", "Failed to initialize browser", "浏览器初始化失败"),
+        ("YtCookie_NoRuntime", "Microsoft Edge WebView2 Runtime が見つかりません。Microsoft 公式サイトから WebView2 Runtime をインストールしてください。", "Microsoft Edge WebView2 Runtime was not found. Please install WebView2 Runtime from Microsoft.", "未找到 Microsoft Edge WebView2 Runtime，请先安装 WebView2 运行时。")
     ];
 }
 

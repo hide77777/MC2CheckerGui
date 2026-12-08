@@ -91,7 +91,7 @@
                                                     PreviewMouseLeftButtonUp="ResultTab_PreviewMouseLeftButtonUp"
                                                     ContextMenuOpening="ResultTab_ContextMenuOpening">
                                                 <Border.ContextMenu>
-                                                    <ContextMenu Background="#2D2D30" Foreground="#E6E6E6" BorderBrush="#55555C">
+                                                    <ContextMenu Style="{StaticResource DarkContextMenuStyle}">
                                                         <MenuItem x:Name="MenuTabClose" Header="{DynamicResource Menu_TabClose}"
                                                                   Style="{StaticResource DarkMenuItemStyle}"
                                                                   Click="TabMenuClose_Click" CommandParameter="{Binding}"/>
@@ -176,9 +176,10 @@
                   VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
                   VirtualizingPanel.CacheLengthUnit="Item" VirtualizingPanel.CacheLength="5,5"
                   PreviewMouseRightButtonDown="GridResults_PreviewMouseRightButtonDown"
+                  ContextMenuOpening="GridResults_ContextMenuOpening"
                   Sorting="GridResults_Sorting">
             <DataGrid.ContextMenu>
-                <ContextMenu Background="#2D2D30" Foreground="#E6E6E6" BorderBrush="#55555C">
+                <ContextMenu x:Name="GridResultsContextMenu" Style="{StaticResource DarkContextMenuStyle}">
                     <MenuItem Header="{DynamicResource Menu_SetManual}" Style="{StaticResource DarkMenuItemStyle}" Tag="♻️ 手动切换" Click="MenuAssignRouterGroup_Click"/>
                     <MenuItem Header="{DynamicResource Menu_SetYouTube}" Style="{StaticResource DarkMenuItemStyle}" Tag="📹 YouTube" Click="MenuAssignRouterGroup_Click"/>
                     <MenuItem Header="{DynamicResource Menu_SetGoogle}" Style="{StaticResource DarkMenuItemStyle}" Tag="🔍 Google" Click="MenuAssignRouterGroup_Click"/>
@@ -186,6 +187,9 @@
                     <MenuItem Header="{DynamicResource Menu_SetGitHub}" Style="{StaticResource DarkMenuItemStyle}" Tag="🐱 GitHub" Click="MenuAssignRouterGroup_Click"/>
                     <MenuItem Header="{DynamicResource Menu_SetChat}" Style="{StaticResource DarkMenuItemStyle}" Tag="📲 Chat" Click="MenuAssignRouterGroup_Click"/>
                     <MenuItem Header="{DynamicResource Menu_SetTwitter}" Style="{StaticResource DarkMenuItemStyle}" Tag="🐦 Twitter(X)" Click="MenuAssignRouterGroup_Click"/>
+                    <Separator x:Name="MenuAssignSeparator" Style="{StaticResource DarkMenuSeparatorStyle}"/>
+                    <MenuItem x:Name="MenuCopyCell" Header="{DynamicResource Menu_Copy}" Style="{StaticResource DarkMenuItemStyle}" Click="MenuCopyCell_Click"/>
+                    <MenuItem x:Name="MenuCopyRow" Header="{DynamicResource Menu_CopyAll}" Style="{StaticResource DarkMenuItemStyle}" Click="MenuCopyRow_Click"/>
                 </ContextMenu>
             </DataGrid.ContextMenu>
 

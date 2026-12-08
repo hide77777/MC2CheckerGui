@@ -72,7 +72,7 @@
                                             BorderThickness="1" Cursor="Hand"
                                             MouseLeftButtonUp="ProfileCard_MouseLeftButtonUp">
                                         <Border.ContextMenu>
-                                            <ContextMenu Background="#2D2D30" Foreground="#E6E6E6" BorderBrush="#55555C">
+                                            <ContextMenu Style="{StaticResource DarkContextMenuStyle}">
                                                 <MenuItem Header="{DynamicResource Menu_Update}" Style="{StaticResource DarkMenuItemStyle}" Click="ProfileCardUpdate_Click" CommandParameter="{Binding}"/>
                                                 <MenuItem Header="{DynamicResource Menu_Delete}" Style="{StaticResource DarkMenuItemStyle}" Click="ProfileCardDelete_Click" CommandParameter="{Binding}"/>
                                             </ContextMenu>

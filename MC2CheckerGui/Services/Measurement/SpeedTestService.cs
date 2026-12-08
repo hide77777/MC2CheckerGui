@@ -232,25 +232,25 @@ public static class SpeedTestService
         return (false, 0, 0, 0, 0, 0, LocalizationService.Get("Detail_DirectTimeout"), "-", "-", "-");
     }
 
-    /// <summary>YouTube の動画ストリーム直リンクを 1 回だけ解決する（通常は Cookie なし、Bot 判定時のみ Cookie 再試行）。</summary>
-    public static async Task<(bool Ok, string StreamUrl, string ErrorDetail)>
+    /// <summary>YouTube の動画ストリーム直リンクを 1 回だけ解決する（通常は Cookie なし、Bot 判定時のみ Cookie／バックアップ復元／WebView2 自動更新で再試行）。</summary>
+    public static Task<(bool Ok, string StreamUrl, string ErrorDetail)>
         ResolveYtDlpStreamUrlAsync(
             string ytdlpPath,
             int localProxyPort,
             string videoUrl,
-            CancellationToken ct)
-    {
-        var res = await ResolveYtDlpStreamUrlCoreAsync(ytdlpPath, localProxyPort, videoUrl, useCookies: false, ct).ConfigureAwait(false);
-        if (!res.Ok
-            && res.ErrorDetail.Contains("not a bot", StringComparison.OrdinalIgnoreCase)
-            && FindYtCookiesFile(ytdlpPath) != null)
-        {
-            res = await ResolveYtDlpStreamUrlCoreAsync(ytdlpPath, localProxyPort, videoUrl, useCookies: true, ct).ConfigureAwait(false);
-        }
-        return res;
-    }
+            CancellationToken ct,
+            Action<string>? onLog = null,
+            Func<CancellationToken, Task<bool>>? refreshCookiesAsync = null)
+        => ExecuteWithYtCookieFallbackAsync(
+            ytdlpPath,
+            ct,
+            useCookies => ResolveYtDlpStreamUrlCoreAsync(ytdlpPath, localProxyPort, videoUrl, useCookies, ct),
+            res => res.Ok,
+            res => res.ErrorDetail,
+            onLog,
+            refreshCookiesAsync);
 
-    public static async Task<(bool Ok, double AvgMbs, double PeakMbs, double TotalMb, double StartupSec, string ErrorDetail)>
+    public static Task<(bool Ok, double AvgMbs, double PeakMbs, double TotalMb, double StartupSec, string ErrorDetail)>
         MeasureYtDlpBurstAsync(
             string ytdlpPath,
             int localProxyPort,
@@ -258,18 +258,92 @@ public static class SpeedTestService
             CancellationToken ct,
             Action<double, double, double>? onProgress = null,
             Action<string>? onStage = null,
-            Action<double>? onFirstByte = null)
+            Action<double>? onFirstByte = null,
+            Action<string>? onLog = null,
+            Func<CancellationToken, Task<bool>>? refreshCookiesAsync = null)
+        => ExecuteWithYtCookieFallbackAsync(
+            ytdlpPath,
+            ct,
+            useCookies => MeasureYtDlpBurstCoreAsync(
+                ytdlpPath, localProxyPort, videoUrl, useCookies, ct, onProgress, onStage, onFirstByte),
+            res => res.Ok,
+            res => res.ErrorDetail,
+            onLog,
+            refreshCookiesAsync);
+
+    private static bool IsBotVerificationError(string errorDetail)
+        => errorDetail.Contains("not a bot", StringComparison.OrdinalIgnoreCase);
+
+    private static async Task<T> ExecuteWithYtCookieFallbackAsync<T>(
+        string ytdlpPath,
+        CancellationToken ct,
+        Func<bool, Task<T>> executeAsync,
+        Func<T, bool> isSuccess,
+        Func<T, string> getErrorDetail,
+        Action<string>? onLog,
+        Func<CancellationToken, Task<bool>>? refreshCookiesAsync)
     {
-        var res = await MeasureYtDlpBurstCoreAsync(
-            ytdlpPath, localProxyPort, videoUrl, useCookies: false, ct, onProgress, onStage, onFirstByte).ConfigureAwait(false);
-        if (!res.Ok
-            && res.ErrorDetail.Contains("not a bot", StringComparison.OrdinalIgnoreCase)
-            && FindYtCookiesFile(ytdlpPath) != null)
+        var res = await executeAsync(false).ConfigureAwait(false);
+        if (isSuccess(res) || !IsBotVerificationError(getErrorDetail(res)))
+            return res;
+
+        bool restoredBeforeRetry = false;
+        string? currentCookiePath = FindYtCookiesFile(ytdlpPath);
+        if (currentCookiePath == null)
         {
-            res = await MeasureYtDlpBurstCoreAsync(
-                ytdlpPath, localProxyPort, videoUrl, useCookies: true, ct, onProgress, onStage, onFirstByte).ConfigureAwait(false);
+            restoredBeforeRetry = TryRestoreYtCookiesFromBackup(ytdlpPath);
+            if (restoredBeforeRetry)
+            {
+                currentCookiePath = FindYtCookiesFile(ytdlpPath);
+                onLog?.Invoke("[Cookie] tools\\youtube_cookies.txt が見つからないため tools\\bak\\youtube_cookies.txt から復元しました");
+            }
         }
+
+        if (currentCookiePath != null)
+        {
+            onLog?.Invoke("[Cookie] Bot 判定を検出 -> youtube_cookies.txt を使用して再試行します...");
+            res = await executeAsync(true).ConfigureAwait(false);
+            if (isSuccess(res) || !IsBotVerificationError(getErrorDetail(res)))
+                return res;
+        }
+
+        if (!restoredBeforeRetry && HasDistinctBackupCookie(ytdlpPath, currentCookiePath) && TryRestoreYtCookiesFromBackup(ytdlpPath))
+        {
+            onLog?.Invoke("[Cookie] Bot 判定が継続 -> tools\\bak\\youtube_cookies.txt で tools\\youtube_cookies.txt を置き換えて再試行します...");
+            res = await executeAsync(true).ConfigureAwait(false);
+            if (isSuccess(res) || !IsBotVerificationError(getErrorDetail(res)))
+                return res;
+        }
+
+        if (refreshCookiesAsync != null)
+        {
+            bool refreshed = await refreshCookiesAsync(ct).ConfigureAwait(false);
+            if (refreshed && FindYtCookiesFile(ytdlpPath) != null)
+            {
+                onLog?.Invoke("[Cookie] 更新した youtube_cookies.txt を使用して再試行します...");
+                res = await executeAsync(true).ConfigureAwait(false);
+            }
+        }
+
         return res;
+    }
+
+    private static bool HasDistinctBackupCookie(string ytdlpPath, string? currentCookiePath)
+    {
+        string? backup = FindYtCookiesBackupFile(ytdlpPath);
+        if (backup == null) return false;
+        if (string.IsNullOrEmpty(currentCookiePath) || !File.Exists(currentCookiePath)) return true;
+
+        try
+        {
+            byte[] a = File.ReadAllBytes(currentCookiePath);
+            byte[] b = File.ReadAllBytes(backup);
+            return !a.AsSpan().SequenceEqual(b);
+        }
+        catch
+        {
+            return true;
+        }
     }
 
     private static string? FindYtCookiesFile(string ytdlpPath)
@@ -292,6 +366,47 @@ public static class SpeedTestService
             catch { }
         }
         return null;
+    }
+
+    private static string? FindYtCookiesBackupFile(string ytdlpPath)
+    {
+        string? ytdlpDir = Path.GetDirectoryName(ytdlpPath);
+        string[] candidates =
+        [
+            Path.Combine(SettingsService.ToolsDir, "bak", "youtube_cookies.txt"),
+            !string.IsNullOrEmpty(ytdlpDir) ? Path.Combine(ytdlpDir, "bak", "youtube_cookies.txt") : "",
+            Path.Combine(AppContext.BaseDirectory, "bak", "youtube_cookies.txt")
+        ];
+
+        foreach (var path in candidates)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) continue;
+            try
+            {
+                if (new FileInfo(path).Length > 0) return path;
+            }
+            catch { }
+        }
+        return null;
+    }
+
+    /// <summary>tools\bak\youtube_cookies.txt で tools\youtube_cookies.txt を上書き復元する。</summary>
+    private static bool TryRestoreYtCookiesFromBackup(string ytdlpPath)
+    {
+        string? backup = FindYtCookiesBackupFile(ytdlpPath);
+        if (backup == null) return false;
+
+        try
+        {
+            Directory.CreateDirectory(SettingsService.ToolsDir);
+            string dest = Path.Combine(SettingsService.ToolsDir, "youtube_cookies.txt");
+            File.Copy(backup, dest, overwrite: true);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     /// <summary>youtube_cookies.txt の元ファイルを破損させないよう一時コピーを作成する。</summary>

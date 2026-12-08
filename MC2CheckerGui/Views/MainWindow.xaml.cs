@@ -617,10 +617,21 @@ public partial class MainWindow : Window
 
     private void BrowseExecutable(string titleKey, TextBox targetBox)
     {
+        string initialDir = Path.GetFullPath(SettingsService.ToolsDir);
+        try
+        {
+            Directory.CreateDirectory(initialDir);
+        }
+        catch
+        {
+            initialDir = Path.GetFullPath(AppContext.BaseDirectory);
+        }
+
         var dlg = new OpenFileDialog
         {
             Title = LocalizationService.Get(titleKey),
-            Filter = LocalizationService.Get("Dlg_ExeFilter")
+            Filter = LocalizationService.Get("Dlg_ExeFilter"),
+            InitialDirectory = Directory.Exists(initialDir) ? initialDir : ""
         };
         if (AppDialog.ShowCommonDialogCentered(dlg, this) == true)
         {

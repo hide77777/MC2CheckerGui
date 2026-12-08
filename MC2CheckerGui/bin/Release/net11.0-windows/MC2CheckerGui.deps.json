@@ -9,9 +9,13 @@
       "MC2CheckerGui/1.0.0": {
         "dependencies": {
           "Emoji.Wpf": "0.3.4",
+          "Microsoft.Web.WebView2": "1.0.4370.26",
           "TDLib": "1.8.71",
           "TDLib.Api": "1.8.71",
-          "tdlib.native.win-x64": "1.8.71"
+          "tdlib.native.win-x64": "1.8.71",
+          "Microsoft.Web.WebView2.Core": "1.0.4370.26",
+          "Microsoft.Web.WebView2.WinForms": "1.0.4370.26",
+          "Microsoft.Web.WebView2.Wpf": "1.0.4370.26"
         },
         "runtime": {
           "MC2CheckerGui.dll": {}
@@ -36,6 +40,28 @@
             "assemblyVersion": "1.0.0.0",
             "fileVersion": "1.0.0.0",
             "localPath": "Typography.OpenFont.dll"
+          }
+        }
+      },
+      "Microsoft.Web.WebView2/1.0.4370.26": {
+        "runtimeTargets": {
+          "runtimes/win-arm64/native/WebView2Loader.dll": {
+            "rid": "win-arm64",
+            "assetType": "native",
+            "fileVersion": "1.0.4370.26",
+            "localPath": "runtimes/win-arm64/native/WebView2Loader.dll"
+          },
+          "runtimes/win-x64/native/WebView2Loader.dll": {
+            "rid": "win-x64",
+            "assetType": "native",
+            "fileVersion": "1.0.4370.26",
+            "localPath": "runtimes/win-x64/native/WebView2Loader.dll"
+          },
+          "runtimes/win-x86/native/WebView2Loader.dll": {
+            "rid": "win-x86",
+            "assetType": "native",
+            "fileVersion": "1.0.4370.26",
+            "localPath": "runtimes/win-x86/native/WebView2Loader.dll"
           }
         }
       },
@@ -109,6 +135,30 @@
             "localPath": "runtimes/win-x64/native/tdjson.dll"
           }
         }
+      },
+      "Microsoft.Web.WebView2.Core/1.0.4370.26": {
+        "runtime": {
+          "Microsoft.Web.WebView2.Core.dll": {
+            "assemblyVersion": "1.0.4370.26",
+            "fileVersion": "1.0.4370.26"
+          }
+        }
+      },
+      "Microsoft.Web.WebView2.WinForms/1.0.4370.26": {
+        "runtime": {
+          "Microsoft.Web.WebView2.WinForms.dll": {
+            "assemblyVersion": "1.0.4370.26",
+            "fileVersion": "1.0.4370.26"
+          }
+        }
+      },
+      "Microsoft.Web.WebView2.Wpf/1.0.4370.26": {
+        "runtime": {
+          "Microsoft.Web.WebView2.Wpf.dll": {
+            "assemblyVersion": "1.0.4370.26",
+            "fileVersion": "1.0.4370.26"
+          }
+        }
       }
     }
   },
@@ -124,6 +174,13 @@
       "sha512": "sha512-3ouEfw6Mo5Czk0TJd4BWrElB21jK9lKWqB1ZZF1DEBDRLNmOvJJbT51/ELLMIyqyn4p/mh10XC9Kmqmb1IbmnQ==",
       "path": "emoji.wpf/0.3.4",
       "hashPath": "emoji.wpf.0.3.4.nupkg.sha512"
+    },
+    "Microsoft.Web.WebView2/1.0.4370.26": {
+      "type": "package",
+      "serviceable": true,
+      "sha512": "sha512-fCmdjhw8Gg+cbvEkyF+ygObcByFk35WVxTUmLkjSwjhDuLg4V9P7EVPn3rj3g9M2I3WHes/efHS2tIpGX/NCEA==",
+      "path": "microsoft.web.webview2/1.0.4370.26",
+      "hashPath": "microsoft.web.webview2.1.0.4370.26.nupkg.sha512"
     },
     "Newtonsoft.Json/13.0.4": {
       "type": "package",
@@ -159,6 +216,21 @@
       "sha512": "sha512-3OucKcmSu1c3JLAYvBWLy4vpPE5dx9B9AV/SVX3b4I5wAPddnWEWSjIm0sM7z9PjFUEcZmOtVLw8rR+CFePh4w==",
       "path": "tdlib.native.win-x64/1.8.71",
       "hashPath": "tdlib.native.win-x64.1.8.71.nupkg.sha512"
+    },
+    "Microsoft.Web.WebView2.Core/1.0.4370.26": {
+      "type": "reference",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Microsoft.Web.WebView2.WinForms/1.0.4370.26": {
+      "type": "reference",
+      "serviceable": false,
+      "sha512": ""
+    },
+    "Microsoft.Web.WebView2.Wpf/1.0.4370.26": {
+      "type": "reference",
+      "serviceable": false,
+      "sha512": ""
     }
   }
 }
