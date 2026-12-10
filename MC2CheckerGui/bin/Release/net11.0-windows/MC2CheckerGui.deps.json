@@ -10,9 +10,8 @@
         "dependencies": {
           "Emoji.Wpf": "0.3.4",
           "Microsoft.Web.WebView2": "1.0.4370.26",
-          "TDLib": "1.8.71",
-          "TDLib.Api": "1.8.71",
-          "tdlib.native.win-x64": "1.8.71",
+          "WTelegramClient": "4.4.13",
+          "YoutubeExplode": "6.6.4",
           "Microsoft.Web.WebView2.Core": "1.0.4370.26",
           "Microsoft.Web.WebView2.WinForms": "1.0.4370.26",
           "Microsoft.Web.WebView2.Wpf": "1.0.4370.26"
@@ -65,15 +64,6 @@
           }
         }
       },
-      "Newtonsoft.Json/13.0.4": {
-        "runtime": {
-          "lib/net6.0/Newtonsoft.Json.dll": {
-            "assemblyVersion": "13.0.0.0",
-            "fileVersion": "13.0.4.30916",
-            "localPath": "Newtonsoft.Json.dll"
-          }
-        }
-      },
       "Stfu/0.1.1": {
         "runtime": {
           "lib/netcoreapp3.1/Stfu.dll": {
@@ -83,56 +73,21 @@
           }
         }
       },
-      "TDLib/1.8.71": {
-        "dependencies": {
-          "Newtonsoft.Json": "13.0.4",
-          "TDLib.Api": "1.8.71"
-        },
+      "WTelegramClient/4.4.13": {
         "runtime": {
-          "lib/netstandard2.0/TdLib.dll": {
-            "assemblyVersion": "1.8.71.0",
-            "fileVersion": "1.8.71.0",
-            "localPath": "TdLib.dll"
+          "lib/net8.0/WTelegramClient.dll": {
+            "assemblyVersion": "4.4.13.0",
+            "fileVersion": "4.4.13.0",
+            "localPath": "WTelegramClient.dll"
           }
         }
       },
-      "TDLib.Api/1.8.71": {
-        "dependencies": {
-          "Newtonsoft.Json": "13.0.4"
-        },
+      "YoutubeExplode/6.6.4": {
         "runtime": {
-          "lib/netstandard2.0/TdLib.Api.dll": {
-            "assemblyVersion": "1.8.71.0",
-            "fileVersion": "1.8.71.0",
-            "localPath": "TdLib.Api.dll"
-          }
-        }
-      },
-      "tdlib.native.win-x64/1.8.71": {
-        "runtimeTargets": {
-          "runtimes/win-x64/native/libcrypto-3-x64.dll": {
-            "rid": "win-x64",
-            "assetType": "native",
-            "fileVersion": "3.6.5.0",
-            "localPath": "runtimes/win-x64/native/libcrypto-3-x64.dll"
-          },
-          "runtimes/win-x64/native/libssl-3-x64.dll": {
-            "rid": "win-x64",
-            "assetType": "native",
-            "fileVersion": "3.6.5.0",
-            "localPath": "runtimes/win-x64/native/libssl-3-x64.dll"
-          },
-          "runtimes/win-x64/native/libz.dll": {
-            "rid": "win-x64",
-            "assetType": "native",
-            "fileVersion": "1.4.0.0",
-            "localPath": "runtimes/win-x64/native/libz.dll"
-          },
-          "runtimes/win-x64/native/tdjson.dll": {
-            "rid": "win-x64",
-            "assetType": "native",
-            "fileVersion": "0.0.0.0",
-            "localPath": "runtimes/win-x64/native/tdjson.dll"
+          "lib/net11.0/YoutubeExplode.dll": {
+            "assemblyVersion": "6.6.4.0",
+            "fileVersion": "6.6.4.0",
+            "localPath": "YoutubeExplode.dll"
           }
         }
       },
@@ -182,13 +137,6 @@
       "path": "microsoft.web.webview2/1.0.4370.26",
       "hashPath": "microsoft.web.webview2.1.0.4370.26.nupkg.sha512"
     },
-    "Newtonsoft.Json/13.0.4": {
-      "type": "package",
-      "serviceable": true,
-      "sha512": "sha512-pdgNNMai3zv51W5aq268sujXUyx7SNdE2bj1wZcWjAQrKMFZV260lbqYop1d2GM67JI1huLRwxo9ZqnfF/lC6A==",
-      "path": "newtonsoft.json/13.0.4",
-      "hashPath": "newtonsoft.json.13.0.4.nupkg.sha512"
-    },
     "Stfu/0.1.1": {
       "type": "package",
       "serviceable": true,
@@ -196,26 +144,19 @@
       "path": "stfu/0.1.1",
       "hashPath": "stfu.0.1.1.nupkg.sha512"
     },
-    "TDLib/1.8.71": {
+    "WTelegramClient/4.4.13": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-MUvdISXZIOGPm8Osv5G5BB/ePD+jci/4/1aSpnz6Xcd9RCBjkBsAhkeqkIIpobA9amBa1HbI9EDnrr+livv7yA==",
-      "path": "tdlib/1.8.71",
-      "hashPath": "tdlib.1.8.71.nupkg.sha512"
+      "sha512": "sha512-oWBceV/YQdXjT52kbFk1I71kcD47dsXxyGJMMEzuAl5UgfT3DSYwBLv4MLoQWAAqLC7Ed4YsVJXp2Pw2tNL+MA==",
+      "path": "wtelegramclient/4.4.13",
+      "hashPath": "wtelegramclient.4.4.13.nupkg.sha512"
     },
-    "TDLib.Api/1.8.71": {
+    "YoutubeExplode/6.6.4": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-F49g63d1FXGHiQEYZQQkzm00Mnz83ZIx/xgM5HBVVRKzU1SKE0qfWVFsfHIvf7Y1urvLumpEN3GNt8987+b2mg==",
-      "path": "tdlib.api/1.8.71",
-      "hashPath": "tdlib.api.1.8.71.nupkg.sha512"
-    },
-    "tdlib.native.win-x64/1.8.71": {
-      "type": "package",
-      "serviceable": true,
-      "sha512": "sha512-3OucKcmSu1c3JLAYvBWLy4vpPE5dx9B9AV/SVX3b4I5wAPddnWEWSjIm0sM7z9PjFUEcZmOtVLw8rR+CFePh4w==",
-      "path": "tdlib.native.win-x64/1.8.71",
-      "hashPath": "tdlib.native.win-x64.1.8.71.nupkg.sha512"
+      "sha512": "sha512-5sj6UPLd5Ao8O5U1T/jF46PfEtg0vCsrhviv4M6Na1sn6I0K1waP3tyeyhlvS4J/aiEnNAKAVgJsVnaJQA5i/Q==",
+      "path": "youtubeexplode/6.6.4",
+      "hashPath": "youtubeexplode.6.6.4.nupkg.sha512"
     },
     "Microsoft.Web.WebView2.Core/1.0.4370.26": {
       "type": "reference",

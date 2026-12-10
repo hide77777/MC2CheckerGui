@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Windows;
@@ -38,9 +39,18 @@ public partial class ResultPaneControl : UserControl
     private DataGridColumn? _sortColumn;
     private ListSortDirection? _sortDirection;
 
+    private sealed record GroupFilterEntry(
+        int Index,
+        string SearchText,
+        int RowCount,
+        double? MaxAvgSpeed,
+        double? MaxPeakSpeed,
+        double? MinIpv4LatencyMs,
+        double? MinIpv6LatencyMs);
+
     private DispatcherTimer? _filterDebounceTimer;
     private DispatcherTimer? _selectionSyncTimer;
-    private List<(int Index, string SearchText, int RowCount)>? _groupSearchCache;
+    private List<GroupFilterEntry>? _groupSearchCache;
     private int _searchCacheCount = -1;
     private HashSet<int>? _matchedIndices;
     private HashSet<int>? _knownIndices;
@@ -138,6 +148,10 @@ public partial class ResultPaneControl : UserControl
             ListTabs.SelectedItem = tab;
             TxtFilter.Text = tab.FilterText ?? "";
             TxtExclude.Text = tab.ExcludeText ?? "";
+            SelectComboItemByTag(CmbSpeedFilter, tab.SpeedFilterKey, "AVG_SPEED");
+            TxtSpeedMin.Text = tab.SpeedFilterMin ?? "";
+            SelectComboItemByTag(CmbLatencyFilter, tab.LatencyFilterKey, "IPV4_LATENCY");
+            TxtLatencyMax.Text = tab.LatencyFilterMax ?? "";
         }
         finally
         {
@@ -152,8 +166,7 @@ public partial class ResultPaneControl : UserControl
         ReapplySort();
         UpdateIpColumnsVisibility();
 
-        if (ActiveResults.Count > 0 &&
-            (!string.IsNullOrWhiteSpace(TxtFilter.Text) || !string.IsNullOrWhiteSpace(TxtExclude.Text)))
+        if (ActiveResults.Count > 0 && HasAnyActiveFilter())
         {
             FlushFilterAndSyncSelection();
         }
@@ -203,6 +216,8 @@ public partial class ResultPaneControl : UserControl
         ActiveTab.Summary = "";
         ActiveTab.FilterText = "";
         ActiveTab.ExcludeText = "";
+        ActiveTab.SpeedFilterMin = "";
+        ActiveTab.LatencyFilterMax = "";
         ActiveTab.IsSaved = true;
 
         _suppressFilterSync = true;
@@ -210,6 +225,8 @@ public partial class ResultPaneControl : UserControl
         {
             TxtFilter.Text = "";
             TxtExclude.Text = "";
+            TxtSpeedMin.Text = "";
+            TxtLatencyMax.Text = "";
         }
         finally { _suppressFilterSync = false; }
 
@@ -316,18 +333,17 @@ public partial class ResultPaneControl : UserControl
             comparer.RebuildCache();
 
         bool viewRefreshed = false;
-        bool hasFilter = !string.IsNullOrWhiteSpace(TxtFilter.Text) || !string.IsNullOrWhiteSpace(TxtExclude.Text);
+        bool hasFilter = HasAnyActiveFilter();
         if (hasFilter)
         {
             _filterDebounceTimer?.Stop();
-            var inc = TxtFilter.Text.Trim();
-            var exc = TxtExclude.Text.Trim();
-            viewRefreshed = ApplyFilter(inc, exc, $"{inc}\n{exc}", syncSelectionImmediately);
+            var spec = GetCurrentFilterSpec();
+            viewRefreshed = ApplyFilter(spec, syncSelectionImmediately);
         }
         else if (_matchedIndices != null)
         {
             _filterDebounceTimer?.Stop();
-            viewRefreshed = ApplyFilter("", "", "\n", syncSelectionImmediately);
+            viewRefreshed = ApplyFilter(FilterSpec.Empty, syncSelectionImmediately);
         }
 
         if (!viewRefreshed && _resultsView is ListCollectionView { CustomSort: not null } view)
@@ -349,8 +365,7 @@ public partial class ResultPaneControl : UserControl
 
     public void UpdateFilterCount(int? precomputedVisibleCount = null)
     {
-        if (_resultsView == null ||
-            (string.IsNullOrWhiteSpace(TxtFilter.Text) && string.IsNullOrWhiteSpace(TxtExclude.Text)))
+        if (_resultsView == null || !HasAnyActiveFilter())
         {
             LblFilterCount.Text = "";
             return;
@@ -363,9 +378,7 @@ public partial class ResultPaneControl : UserControl
     {
         _filterDebounceTimer?.Stop();
         _selectionSyncTimer?.Stop();
-        var inc = TxtFilter.Text.Trim();
-        var exc = TxtExclude.Text.Trim();
-        ApplyFilter(inc, exc, $"{inc}\n{exc}", syncSelectionImmediately: true);
+        ApplyFilter(GetCurrentFilterSpec(), syncSelectionImmediately: true);
     }
 
     public void ApplySavedColumnWidths(Dictionary<int, double>? widths)
@@ -394,17 +407,131 @@ public partial class ResultPaneControl : UserControl
 
     private IEnumerable<MeasureResult> GetVisibleRows() => _resultsView?.Cast<MeasureResult>() ?? ActiveResults;
 
+    private readonly record struct FilterSpec(
+        string Inc,
+        string Exc,
+        string SpeedKey,
+        double? SpeedMin,
+        string LatencyKey,
+        double? LatencyMax,
+        string FilterKey)
+    {
+        public static readonly FilterSpec Empty = new("", "", "AVG_SPEED", null, "IPV4_LATENCY", null, "\n\n\n\n\n");
+        public bool HasAny => !string.IsNullOrEmpty(Inc) || !string.IsNullOrEmpty(Exc) || SpeedMin.HasValue || LatencyMax.HasValue;
+    }
+
+    private static string GetSelectedTag(ComboBox? combo, string fallback)
+        => (combo?.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? fallback;
+
+    private static void SelectComboItemByTag(ComboBox? combo, string? key, string fallback)
+    {
+        if (combo == null) return;
+        string target = string.IsNullOrWhiteSpace(key) ? fallback : key;
+        foreach (ComboBoxItem item in combo.Items)
+        {
+            if (string.Equals(item.Tag?.ToString(), target, StringComparison.Ordinal))
+            {
+                combo.SelectedItem = item;
+                return;
+            }
+        }
+        if (combo.Items.Count > 0)
+            combo.SelectedIndex = 0;
+    }
+
+    private static bool TryParseMetricThreshold(string? text, out double threshold)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            threshold = 0;
+            return false;
+        }
+        return double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out threshold)
+               && double.IsFinite(threshold);
+    }
+
+    private bool HasAnyActiveFilter()
+        => !string.IsNullOrWhiteSpace(TxtFilter?.Text)
+           || !string.IsNullOrWhiteSpace(TxtExclude?.Text)
+           || TryParseMetricThreshold(TxtSpeedMin?.Text, out _)
+           || TryParseMetricThreshold(TxtLatencyMax?.Text, out _);
+
+    private FilterSpec GetCurrentFilterSpec()
+    {
+        string inc = TxtFilter?.Text.Trim() ?? "";
+        string exc = TxtExclude?.Text.Trim() ?? "";
+        string speedKey = GetSelectedTag(CmbSpeedFilter, "AVG_SPEED");
+        double? speedMin = TryParseMetricThreshold(TxtSpeedMin?.Text, out double sVal) ? sVal : null;
+        string latencyKey = GetSelectedTag(CmbLatencyFilter, "IPV4_LATENCY");
+        double? latencyMax = TryParseMetricThreshold(TxtLatencyMax?.Text, out double lVal) ? lVal : null;
+
+        string sKeyStr = speedMin.HasValue ? speedMin.Value.ToString("R", CultureInfo.InvariantCulture) : "";
+        string lKeyStr = latencyMax.HasValue ? latencyMax.Value.ToString("R", CultureInfo.InvariantCulture) : "";
+        return new FilterSpec(inc, exc, speedKey, speedMin, latencyKey, latencyMax,
+            $"{inc}\n{exc}\n{speedKey}\n{sKeyStr}\n{latencyKey}\n{lKeyStr}");
+    }
+
+    private static double? MaxNullable(double? current, double? candidate)
+    {
+        if (!candidate.HasValue) return current;
+        if (!current.HasValue || candidate.Value > current.Value) return candidate;
+        return current;
+    }
+
+    private static double? MinNullable(double? current, double? candidate)
+    {
+        if (!candidate.HasValue) return current;
+        if (!current.HasValue || candidate.Value < current.Value) return candidate;
+        return current;
+    }
+
+    private static bool MatchesSpeedMin(double? value, double threshold)
+        => value.HasValue && value.Value >= threshold;
+
+    private static bool MatchesLatencyMax(double? value, double threshold)
+        => value.HasValue && value.Value <= threshold;
+
     private bool FilterMeasureResult(object obj)
     {
         if (obj is not MeasureResult res) return false;
-        var inc = TxtFilter.Text;
-        var exc = TxtExclude.Text;
-        if (string.IsNullOrWhiteSpace(inc) && string.IsNullOrWhiteSpace(exc)) return true;
+        var spec = GetCurrentFilterSpec();
+        if (!spec.HasAny) return true;
 
         if (_matchedIndices != null && _knownIndices != null && _knownIndices.Contains(res.Index))
             return _matchedIndices.Contains(res.Index);
 
-        return KeywordFilter.MatchesResultGroup(ActiveResults, res.Index, inc, exc);
+        if ((!string.IsNullOrEmpty(spec.Inc) || !string.IsNullOrEmpty(spec.Exc)) &&
+            !KeywordFilter.MatchesResultGroup(ActiveResults, res.Index, spec.Inc, spec.Exc))
+            return false;
+
+        if (spec.SpeedMin.HasValue || spec.LatencyMax.HasValue)
+        {
+            double? maxSpeed = null;
+            double? minLatency = null;
+            for (int i = 0; i < ActiveResults.Count; i++)
+            {
+                var r = ActiveResults[i];
+                if (r.Index != res.Index) continue;
+
+                if (spec.SpeedMin.HasValue)
+                {
+                    double? sv = spec.SpeedKey == "PEAK_SPEED" ? r.PeakSpeed : r.AvgSpeed;
+                    maxSpeed = MaxNullable(maxSpeed, sv);
+                }
+                if (spec.LatencyMax.HasValue)
+                {
+                    double? lv = spec.LatencyKey == "IPV6_LATENCY" ? r.Ipv6LatencyMs : r.Ipv4LatencyMs;
+                    minLatency = MinNullable(minLatency, lv);
+                }
+            }
+
+            if (spec.SpeedMin.HasValue && !MatchesSpeedMin(maxSpeed, spec.SpeedMin.Value))
+                return false;
+            if (spec.LatencyMax.HasValue && !MatchesLatencyMax(minLatency, spec.LatencyMax.Value))
+                return false;
+        }
+
+        return true;
     }
 
     private void ResetFilterCache()
@@ -419,31 +546,35 @@ public partial class ResultPaneControl : UserControl
         _filterVersion++;
     }
 
-    private List<(int Index, string SearchText, int RowCount)> GetOrBuildSearchCache()
+    private List<GroupFilterEntry> GetOrBuildSearchCache()
     {
         bool isMeasuring = ActiveTab != null && IsRunningTabPredicate?.Invoke(ActiveTab) == true;
         if (!isMeasuring && _groupSearchCache != null && _searchCacheCount == ActiveResults.Count)
             return _groupSearchCache;
 
-        var groups = new Dictionary<int, StringBuilder>(ActiveResults.Count);
-        var rowCounts = new Dictionary<int, int>(ActiveResults.Count);
+        var groups = new Dictionary<int, (StringBuilder Sb, int RowCount, double? MaxAvg, double? MaxPeak, double? MaxV4, double? MaxV6)>(ActiveResults.Count);
 
         for (int i = 0; i < ActiveResults.Count; i++)
         {
             var r = ActiveResults[i];
-            if (!groups.TryGetValue(r.Index, out var sb))
-            {
-                sb = new StringBuilder(160);
-                groups[r.Index] = sb;
-                rowCounts[r.Index] = 0;
-            }
-            KeywordFilter.AppendSearchableText(sb, r);
-            rowCounts[r.Index]++;
+            if (!groups.TryGetValue(r.Index, out var acc))
+                acc = (new StringBuilder(160), 0, null, null, null, null);
+
+            KeywordFilter.AppendSearchableText(acc.Sb, r);
+            acc.RowCount++;
+            acc.MaxAvg = MaxNullable(acc.MaxAvg, r.AvgSpeed);
+            acc.MaxPeak = MaxNullable(acc.MaxPeak, r.PeakSpeed);
+            acc.MaxV4 = MinNullable(acc.MaxV4, r.Ipv4LatencyMs);
+            acc.MaxV6 = MinNullable(acc.MaxV6, r.Ipv6LatencyMs);
+            groups[r.Index] = acc;
         }
 
-        var cache = new List<(int Index, string SearchText, int RowCount)>(groups.Count);
+        var cache = new List<GroupFilterEntry>(groups.Count);
         foreach (var kv in groups)
-            cache.Add((kv.Key, kv.Value.ToString(), rowCounts[kv.Key]));
+        {
+            var a = kv.Value;
+            cache.Add(new GroupFilterEntry(kv.Key, a.Sb.ToString(), a.RowCount, a.MaxAvg, a.MaxPeak, a.MaxV4, a.MaxV6));
+        }
 
         if (!isMeasuring)
         {
@@ -459,13 +590,12 @@ public partial class ResultPaneControl : UserControl
         return cache;
     }
 
-    private bool ApplyFilter(string inc, string exc, string key, bool syncSelectionImmediately = false)
+    private bool ApplyFilter(FilterSpec spec, bool syncSelectionImmediately = false)
     {
         int version = ++_filterVersion;
-        _lastFilterKey = key;
+        _lastFilterKey = spec.FilterKey;
 
-        bool hasFilter = !string.IsNullOrEmpty(inc) || !string.IsNullOrEmpty(exc);
-        if (!hasFilter || ActiveResults.Count == 0)
+        if (!spec.HasAny || ActiveResults.Count == 0)
         {
             _selectionSyncTimer?.Stop();
             bool hadFilter = _matchedIndices != null;
@@ -487,10 +617,22 @@ public partial class ResultPaneControl : UserControl
             var item = cache[i];
             known.Add(item.Index);
 
-            if (!string.IsNullOrEmpty(exc) && KeywordFilter.MatchesAny(item.SearchText, exc))
+            if (!string.IsNullOrEmpty(spec.Exc) && KeywordFilter.MatchesAny(item.SearchText, spec.Exc))
                 continue;
-            if (!string.IsNullOrEmpty(inc) && !KeywordFilter.MatchesAll(item.SearchText, inc))
+            if (!string.IsNullOrEmpty(spec.Inc) && !KeywordFilter.MatchesAll(item.SearchText, spec.Inc))
                 continue;
+            if (spec.SpeedMin.HasValue)
+            {
+                double? sv = spec.SpeedKey == "PEAK_SPEED" ? item.MaxPeakSpeed : item.MaxAvgSpeed;
+                if (!MatchesSpeedMin(sv, spec.SpeedMin.Value))
+                    continue;
+            }
+            if (spec.LatencyMax.HasValue)
+            {
+                double? lv = spec.LatencyKey == "IPV6_LATENCY" ? item.MinIpv6LatencyMs : item.MinIpv4LatencyMs;
+                if (!MatchesLatencyMax(lv, spec.LatencyMax.Value))
+                    continue;
+            }
 
             matched.Add(item.Index);
             visibleRowCount += item.RowCount;
@@ -618,15 +760,13 @@ public partial class ResultPaneControl : UserControl
             comparer.RebuildCache();
         }
 
-        bool hasFilter = !string.IsNullOrWhiteSpace(TxtFilter.Text) || !string.IsNullOrWhiteSpace(TxtExclude.Text);
+        bool hasFilter = HasAnyActiveFilter();
         if (hasFilter)
         {
             _lastFilterKey = "";
             _filterDebounceTimer ??= CreateDebounceTimer(60, DispatcherPriority.Background, () =>
             {
-                var curInc = TxtFilter.Text.Trim();
-                var curExc = TxtExclude.Text.Trim();
-                ApplyFilter(curInc, curExc, $"{curInc}\n{curExc}", syncSelectionImmediately: false);
+                ApplyFilter(GetCurrentFilterSpec(), syncSelectionImmediately: false);
             });
             _filterDebounceTimer.Stop();
             _filterDebounceTimer.Start();
@@ -638,6 +778,27 @@ public partial class ResultPaneControl : UserControl
     }
 
     private void TxtFilter_TextChanged(object sender, TextChangedEventArgs e)
+        => ScheduleFilterUpdate(immediate: false);
+
+    private void CmbMetricFilter_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_suppressFilterSync || !IsLoaded) return;
+        ScheduleFilterUpdate(immediate: true);
+    }
+
+    private void TxtMetricThreshold_PreviewTextInput(object sender, TextCompositionEventArgs e)
+    {
+        if (sender is not TextBox tb) return;
+        foreach (char c in e.Text)
+        {
+            if (char.IsDigit(c)) continue;
+            if (c == '.' && !tb.Text.Contains('.')) continue;
+            e.Handled = true;
+            return;
+        }
+    }
+
+    private void ScheduleFilterUpdate(bool immediate)
     {
         if (_suppressFilterSync) return;
 
@@ -645,27 +806,27 @@ public partial class ResultPaneControl : UserControl
         {
             ActiveTab.FilterText = TxtFilter.Text;
             ActiveTab.ExcludeText = TxtExclude.Text;
+            ActiveTab.SpeedFilterKey = GetSelectedTag(CmbSpeedFilter, "AVG_SPEED");
+            ActiveTab.SpeedFilterMin = TxtSpeedMin.Text;
+            ActiveTab.LatencyFilterKey = GetSelectedTag(CmbLatencyFilter, "IPV4_LATENCY");
+            ActiveTab.LatencyFilterMax = TxtLatencyMax.Text;
         }
 
-        var inc = TxtFilter.Text.Trim();
-        var exc = TxtExclude.Text.Trim();
-        var key = $"{inc}\n{exc}";
-        if (string.Equals(key, _lastFilterKey, StringComparison.Ordinal)) return;
+        var spec = GetCurrentFilterSpec();
+        if (string.Equals(spec.FilterKey, _lastFilterKey, StringComparison.Ordinal)) return;
 
         _selectionSyncTimer?.Stop();
 
-        if (string.IsNullOrEmpty(inc) && string.IsNullOrEmpty(exc))
+        if (immediate || !spec.HasAny)
         {
             _filterDebounceTimer?.Stop();
-            ApplyFilter(inc, exc, key, syncSelectionImmediately: false);
+            ApplyFilter(spec, syncSelectionImmediately: false);
             return;
         }
 
         _filterDebounceTimer ??= CreateDebounceTimer(60, DispatcherPriority.Background, () =>
         {
-            var curInc = TxtFilter.Text.Trim();
-            var curExc = TxtExclude.Text.Trim();
-            ApplyFilter(curInc, curExc, $"{curInc}\n{curExc}", syncSelectionImmediately: false);
+            ApplyFilter(GetCurrentFilterSpec(), syncSelectionImmediately: false);
         });
         _filterDebounceTimer.Stop();
         _filterDebounceTimer.Start();
@@ -686,6 +847,8 @@ public partial class ResultPaneControl : UserControl
 
     private void BtnClearFilter_Click(object sender, RoutedEventArgs e) { TxtFilter.Text = ""; TxtFilter.Focus(); }
     private void BtnClearExclude_Click(object sender, RoutedEventArgs e) { TxtExclude.Text = ""; TxtExclude.Focus(); }
+    private void BtnClearSpeedFilter_Click(object sender, RoutedEventArgs e) { TxtSpeedMin.Text = ""; TxtSpeedMin.Focus(); }
+    private void BtnClearLatencyFilter_Click(object sender, RoutedEventArgs e) { TxtLatencyMax.Text = ""; TxtLatencyMax.Focus(); }
 
     private void ListTabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -962,7 +1125,7 @@ public partial class ResultPaneControl : UserControl
             nameof(MeasureResult.RegionCode) => row.RegionCode ?? "",
             nameof(MeasureResult.AvgSpeed) => row.AvgSpeed.HasValue ? $"{row.AvgSpeed.Value:F2} MB/s" : "-",
             nameof(MeasureResult.PeakSpeed) => row.PeakSpeed.HasValue ? $"{row.PeakSpeed.Value:F2} MB/s" : "-",
-            nameof(MeasureResult.TotalMb) => row.TotalMb.HasValue ? $"{row.TotalMb.Value:F1} MB" : "-",
+            nameof(MeasureResult.TotalMb) or nameof(MeasureResult.TotalMbDisplay) => row.TotalMbDisplay,
             nameof(MeasureResult.Ipv4) => row.Ipv4 ?? "",
             nameof(MeasureResult.Ipv4Host) => row.Ipv4Host ?? "",
             nameof(MeasureResult.Ipv4LatencyMs) => row.Ipv4LatencyMs.HasValue ? $"{row.Ipv4LatencyMs.Value:F0} ms" : "-",

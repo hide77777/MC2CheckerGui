@@ -1,18 +1,23 @@
+using MC2CheckerGui.Helpers;
 using System;
 using System.Buffers;
+using System.Collections.Generic;
 using System.Diagnostics;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.Security;
 using System.Threading;
 using System.Threading.Tasks;
+using YoutubeExplode;
+using YoutubeExplode.Videos;
+using YoutubeExplode.Videos.Streams;
 
 namespace MC2CheckerGui.Services.Measurement;
 
-/// <summary>Google・Twitter・直接ダウンロード・YouTube (yt-dlp) の省データ・高精度速度計測。</summary>
+/// <summary>Google・Twitter・直接ダウンロード・YouTube (YoutubeExplode) の省データ・高精度速度計測。</summary>
 public static class SpeedTestService
 {
     private static readonly string[] TwitterImgUrls =
@@ -59,7 +64,8 @@ public static class SpeedTestService
         if (!res.Ok)
             return (false, 0, 0, 0, 0, LocalizationService.Get("Detail_ConnTimeout"), "-", "-", "-");
 
-        string detail = LocalizationService.Format("Detail_GoogleSpeedFmt", res.FirstTtfbMs, res.DlSec, res.TotalMb);
+        string trafficText = RegionMatcher.FormatDetailTraffic(res.TotalMb, nodeName, "F2");
+        string detail = LocalizationService.Format("Detail_GoogleSpeedFmt", res.FirstTtfbMs, res.DlSec, trafficText);
         return (true, res.FirstTtfbMs, res.AvgMbs, res.PeakMbs, res.TotalMb, detail, res.IpVersion, res.IpAddress, res.Host);
     }
 
@@ -234,25 +240,23 @@ public static class SpeedTestService
 
     /// <summary>YouTube の動画ストリーム直リンクを 1 回だけ解決する（通常は Cookie なし、Bot 判定時のみ Cookie／バックアップ復元／WebView2 自動更新で再試行）。</summary>
     public static Task<(bool Ok, string StreamUrl, string ErrorDetail)>
-        ResolveYtDlpStreamUrlAsync(
-            string ytdlpPath,
+        ResolveYouTubeStreamUrlAsync(
             int localProxyPort,
             string videoUrl,
             CancellationToken ct,
             Action<string>? onLog = null,
             Func<CancellationToken, Task<bool>>? refreshCookiesAsync = null)
         => ExecuteWithYtCookieFallbackAsync(
-            ytdlpPath,
             ct,
-            useCookies => ResolveYtDlpStreamUrlCoreAsync(ytdlpPath, localProxyPort, videoUrl, useCookies, ct),
+            useCookies => ResolveYouTubeStreamUrlCoreAsync(localProxyPort, videoUrl, useCookies, ct),
             res => res.Ok,
             res => res.ErrorDetail,
             onLog,
             refreshCookiesAsync);
 
+    /// <summary>YoutubeExplode を用いてローカルプロキシ経由で YouTube 動画ストリームのダウンロード速度を計測する。</summary>
     public static Task<(bool Ok, double AvgMbs, double PeakMbs, double TotalMb, double StartupSec, string ErrorDetail)>
-        MeasureYtDlpBurstAsync(
-            string ytdlpPath,
+        MeasureYouTubeBurstAsync(
             int localProxyPort,
             string videoUrl,
             CancellationToken ct,
@@ -262,20 +266,23 @@ public static class SpeedTestService
             Action<string>? onLog = null,
             Func<CancellationToken, Task<bool>>? refreshCookiesAsync = null)
         => ExecuteWithYtCookieFallbackAsync(
-            ytdlpPath,
             ct,
-            useCookies => MeasureYtDlpBurstCoreAsync(
-                ytdlpPath, localProxyPort, videoUrl, useCookies, ct, onProgress, onStage, onFirstByte),
+            useCookies => MeasureYouTubeBurstCoreAsync(
+                localProxyPort, videoUrl, useCookies, ct, onProgress, onStage, onFirstByte),
             res => res.Ok,
             res => res.ErrorDetail,
             onLog,
             refreshCookiesAsync);
 
     private static bool IsBotVerificationError(string errorDetail)
-        => errorDetail.Contains("not a bot", StringComparison.OrdinalIgnoreCase);
+        => errorDetail.Contains("not a bot", StringComparison.OrdinalIgnoreCase)
+           || errorDetail.Contains("Sign in", StringComparison.OrdinalIgnoreCase)
+           || errorDetail.Contains("LOGIN_REQUIRED", StringComparison.OrdinalIgnoreCase)
+           || errorDetail.Contains("403", StringComparison.OrdinalIgnoreCase)
+           || errorDetail.Contains("Forbidden", StringComparison.OrdinalIgnoreCase)
+           || errorDetail.Contains("unplayable", StringComparison.OrdinalIgnoreCase);
 
     private static async Task<T> ExecuteWithYtCookieFallbackAsync<T>(
-        string ytdlpPath,
         CancellationToken ct,
         Func<bool, Task<T>> executeAsync,
         Func<T, bool> isSuccess,
@@ -288,28 +295,29 @@ public static class SpeedTestService
             return res;
 
         bool restoredBeforeRetry = false;
-        string? currentCookiePath = FindYtCookiesFile(ytdlpPath);
+        string? currentCookiePath = YouTubeCookieService.FindCookiesFile();
         if (currentCookiePath == null)
         {
-            restoredBeforeRetry = TryRestoreYtCookiesFromBackup(ytdlpPath);
+            restoredBeforeRetry = YouTubeCookieService.TryRestoreCookiesFromBackup();
             if (restoredBeforeRetry)
             {
-                currentCookiePath = FindYtCookiesFile(ytdlpPath);
+                currentCookiePath = YouTubeCookieService.FindCookiesFile();
                 onLog?.Invoke("[Cookie] tools\\youtube_cookies.txt が見つからないため tools\\bak\\youtube_cookies.txt から復元しました");
             }
         }
 
         if (currentCookiePath != null)
         {
-            onLog?.Invoke("[Cookie] Bot 判定を検出 -> youtube_cookies.txt を使用して再試行します...");
+            onLog?.Invoke("[Cookie] Bot 判定・制限を検出 -> youtube_cookies.txt を使用して再試行します...");
             res = await executeAsync(true).ConfigureAwait(false);
             if (isSuccess(res) || !IsBotVerificationError(getErrorDetail(res)))
                 return res;
         }
 
-        if (!restoredBeforeRetry && HasDistinctBackupCookie(ytdlpPath, currentCookiePath) && TryRestoreYtCookiesFromBackup(ytdlpPath))
+        if (!restoredBeforeRetry && YouTubeCookieService.HasDistinctBackupCookie(currentCookiePath) &&
+            YouTubeCookieService.TryRestoreCookiesFromBackup())
         {
-            onLog?.Invoke("[Cookie] Bot 判定が継続 -> tools\\bak\\youtube_cookies.txt で tools\\youtube_cookies.txt を置き換えて再試行します...");
+            onLog?.Invoke("[Cookie] 制限が継続 -> tools\\bak\\youtube_cookies.txt で tools\\youtube_cookies.txt を置き換えて再試行します...");
             res = await executeAsync(true).ConfigureAwait(false);
             if (isSuccess(res) || !IsBotVerificationError(getErrorDetail(res)))
                 return res;
@@ -318,7 +326,7 @@ public static class SpeedTestService
         if (refreshCookiesAsync != null)
         {
             bool refreshed = await refreshCookiesAsync(ct).ConfigureAwait(false);
-            if (refreshed && FindYtCookiesFile(ytdlpPath) != null)
+            if (refreshed && YouTubeCookieService.FindCookiesFile() != null)
             {
                 onLog?.Invoke("[Cookie] 更新した youtube_cookies.txt を使用して再試行します...");
                 res = await executeAsync(true).ConfigureAwait(false);
@@ -328,211 +336,105 @@ public static class SpeedTestService
         return res;
     }
 
-    private static bool HasDistinctBackupCookie(string ytdlpPath, string? currentCookiePath)
+    private static HttpClient CreateYouTubeProxyHttpClient(int localProxyPort)
     {
-        string? backup = FindYtCookiesBackupFile(ytdlpPath);
-        if (backup == null) return false;
-        if (string.IsNullOrEmpty(currentCookiePath) || !File.Exists(currentCookiePath)) return true;
-
-        try
+        var handler = new SocketsHttpHandler
         {
-            byte[] a = File.ReadAllBytes(currentCookiePath);
-            byte[] b = File.ReadAllBytes(backup);
-            return !a.AsSpan().SequenceEqual(b);
-        }
-        catch
-        {
-            return true;
-        }
-    }
-
-    private static string? FindYtCookiesFile(string ytdlpPath)
-    {
-        string? ytdlpDir = Path.GetDirectoryName(ytdlpPath);
-        string[] candidates =
-        [
-            Path.Combine(SettingsService.ToolsDir, "youtube_cookies.txt"),
-            !string.IsNullOrEmpty(ytdlpDir) ? Path.Combine(ytdlpDir, "youtube_cookies.txt") : "",
-            Path.Combine(AppContext.BaseDirectory, "youtube_cookies.txt")
-        ];
-
-        foreach (var path in candidates)
-        {
-            if (string.IsNullOrEmpty(path) || !File.Exists(path)) continue;
-            try
+            Proxy = new WebProxy($"http://127.0.0.1:{localProxyPort}"),
+            UseProxy = true,
+            UseCookies = false,
+            AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            SslOptions = new SslClientAuthenticationOptions
             {
-                if (new FileInfo(path).Length > 0) return path;
+                RemoteCertificateValidationCallback = (_, _, _, _) => true
             }
-            catch { }
-        }
-        return null;
-    }
+        };
 
-    private static string? FindYtCookiesBackupFile(string ytdlpPath)
-    {
-        string? ytdlpDir = Path.GetDirectoryName(ytdlpPath);
-        string[] candidates =
-        [
-            Path.Combine(SettingsService.ToolsDir, "bak", "youtube_cookies.txt"),
-            !string.IsNullOrEmpty(ytdlpDir) ? Path.Combine(ytdlpDir, "bak", "youtube_cookies.txt") : "",
-            Path.Combine(AppContext.BaseDirectory, "bak", "youtube_cookies.txt")
-        ];
-
-        foreach (var path in candidates)
+        var client = new HttpClient(handler, disposeHandler: true)
         {
-            if (string.IsNullOrEmpty(path) || !File.Exists(path)) continue;
-            try
-            {
-                if (new FileInfo(path).Length > 0) return path;
-            }
-            catch { }
-        }
-        return null;
+            Timeout = Timeout.InfiniteTimeSpan
+        };
+        return client;
     }
 
-    /// <summary>tools\bak\youtube_cookies.txt で tools\youtube_cookies.txt を上書き復元する。</summary>
-    private static bool TryRestoreYtCookiesFromBackup(string ytdlpPath)
+    private static YoutubeClient CreateYoutubeClient(HttpClient httpClient, bool useCookies)
     {
-        string? backup = FindYtCookiesBackupFile(ytdlpPath);
-        if (backup == null) return false;
+        if (!useCookies)
+            return new YoutubeClient(httpClient);
 
-        try
-        {
-            Directory.CreateDirectory(SettingsService.ToolsDir);
-            string dest = Path.Combine(SettingsService.ToolsDir, "youtube_cookies.txt");
-            File.Copy(backup, dest, overwrite: true);
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
+        IReadOnlyList<Cookie> cookies = YouTubeCookieService.LoadNetscapeCookies(YouTubeCookieService.FindCookiesFile());
+        return cookies.Count > 0
+            ? new YoutubeClient(httpClient, cookies)
+            : new YoutubeClient(httpClient);
     }
 
-    /// <summary>youtube_cookies.txt の元ファイルを破損させないよう一時コピーを作成する。</summary>
-    private static string? PrepareTempYtCookiesFile(string ytdlpPath)
+    private static IStreamInfo? SelectBestSpeedTestStream(StreamManifest manifest)
     {
-        string? source = FindYtCookiesFile(ytdlpPath);
-        if (source == null) return null;
+        var video1080 = manifest.GetVideoOnlyStreams()
+            .Where(s => s.VideoQuality.MaxHeight <= 1080)
+            .OrderByDescending(s => s.Bitrate.BitsPerSecond)
+            .FirstOrDefault();
+        if (video1080 != null) return video1080;
 
-        try
-        {
-            string tempPath = Path.Combine(Path.GetTempPath(), $"mc2_yt_cookies_{Guid.NewGuid():N}.txt");
-            File.Copy(source, tempPath, overwrite: true);
-            return tempPath;
-        }
-        catch { return null; }
+        var muxed = manifest.GetMuxedStreams()
+            .OrderByDescending(s => s.Bitrate.BitsPerSecond)
+            .FirstOrDefault();
+        if (muxed != null) return muxed;
+
+        return manifest.Streams
+            .OrderByDescending(s => s.Bitrate.BitsPerSecond)
+            .FirstOrDefault();
     }
 
-    private static void DeleteTempFileQuietly(string? path)
+    private static string DescribeStreamFormat(IStreamInfo streamInfo) => streamInfo switch
     {
-        if (string.IsNullOrEmpty(path)) return;
-        try { if (File.Exists(path)) File.Delete(path); } catch { }
-    }
+        IVideoStreamInfo v => $"{v.VideoQuality.Label} ({v.Container.Name})",
+        _ => $"{streamInfo.Container.Name} ({streamInfo.Bitrate.KiloBitsPerSecond:F0} kbps)"
+    };
 
     private static async Task<(bool Ok, string StreamUrl, string ErrorDetail)>
-        ResolveYtDlpStreamUrlCoreAsync(
-            string ytdlpPath,
+        ResolveYouTubeStreamUrlCoreAsync(
             int localProxyPort,
             string videoUrl,
             bool useCookies,
             CancellationToken ct)
     {
-        string? tempCookies = useCookies ? PrepareTempYtCookiesFile(ytdlpPath) : null;
+        var videoId = VideoId.TryParse(videoUrl?.Trim() ?? "");
+        if (!videoId.HasValue)
+            return (false, "", "YouTube 動画 URL が不正です");
+
+        using var httpClient = CreateYouTubeProxyHttpClient(localProxyPort);
+        var youtube = CreateYoutubeClient(httpClient, useCookies);
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(6000, SettingsService.MeasureTimeoutMs)));
+
         try
         {
-            var psi = new ProcessStartInfo
-            {
-                FileName = ytdlpPath,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
-            };
+            var manifest = await youtube.Videos.Streams.GetManifestAsync(videoId.Value, timeoutCts.Token).ConfigureAwait(false);
+            var streamInfo = SelectBestSpeedTestStream(manifest);
+            if (streamInfo == null || string.IsNullOrWhiteSpace(streamInfo.Url))
+                return (false, "", "再生可能なストリームが見つかりませんでした");
 
-            int socketTimeoutSec = Math.Max(1, (int)Math.Ceiling(SettingsService.MeasureTimeoutMs / 1000.0));
-            psi.ArgumentList.Add("--no-playlist");
-            psi.ArgumentList.Add("--no-warnings");
-            psi.ArgumentList.Add("--no-cache-dir");
-            psi.ArgumentList.Add("--no-check-certificates");
-            if (!string.IsNullOrEmpty(tempCookies))
-            {
-                psi.ArgumentList.Add("--cookies");
-                psi.ArgumentList.Add(tempCookies);
-            }
-            psi.ArgumentList.Add("-f");
-            psi.ArgumentList.Add("bv*[height<=1080][protocol=https]/b[height<=1080][protocol=https]/b[height<=1080]/bv*[height<=1080]/b");
-            psi.ArgumentList.Add("--proxy");
-            psi.ArgumentList.Add($"http://127.0.0.1:{localProxyPort}");
-            psi.ArgumentList.Add("--socket-timeout");
-            psi.ArgumentList.Add(socketTimeoutSec.ToString());
-            psi.ArgumentList.Add("-g");
-            psi.ArgumentList.Add(videoUrl);
+            if (streamInfo.Url.Contains(".m3u8", StringComparison.OrdinalIgnoreCase))
+                return (false, "", "HLS(m3u8) 形式のため個別計測へ切替");
 
-            using var proc = new Process { StartInfo = psi };
-            try
-            {
-                if (!proc.Start()) return (false, "", "yt-dlp 起動失敗");
-            }
-            catch (Exception ex)
-            {
-                return (false, "", $"yt-dlp 起動例外: {ex.Message}");
-            }
-
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeoutCts.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(6000, SettingsService.MeasureTimeoutMs)));
-            var token = timeoutCts.Token;
-
-            try
-            {
-                var stdoutTask = proc.StandardOutput.ReadToEndAsync(token);
-                var stderrTask = proc.StandardError.ReadToEndAsync(token);
-                await proc.WaitForExitAsync(token).ConfigureAwait(false);
-
-                string stdout = (await stdoutTask.ConfigureAwait(false)).Trim();
-                string stderr = (await stderrTask.ConfigureAwait(false)).Trim();
-
-                string? firstUrl = stdout
-                    .Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries)
-                    .Select(s => s.Trim())
-                    .FirstOrDefault(s => s.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-                                      || s.StartsWith("https://", StringComparison.OrdinalIgnoreCase));
-
-                if (!string.IsNullOrEmpty(firstUrl))
-                {
-                    if (firstUrl.Contains(".m3u8", StringComparison.OrdinalIgnoreCase))
-                        return (false, "", "HLS(m3u8) 形式のため個別 yt-dlp で計測");
-                    return (true, firstUrl, "");
-                }
-
-                var errLines = stderr.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
-                string? errLine = errLines.LastOrDefault(l => l.Contains("ERROR:", StringComparison.OrdinalIgnoreCase))
-                               ?? errLines.LastOrDefault();
-                return (false, "", !string.IsNullOrWhiteSpace(errLine)
-                    ? errLine.Trim()
-                    : $"ストリーム URL 取得失敗 (ExitCode: {proc.ExitCode})");
-            }
-            catch (OperationCanceledException) when (!ct.IsCancellationRequested)
-            {
-                return (false, "", "ストリーム URL 解決タイムアウト");
-            }
-            finally
-            {
-                if (!proc.HasExited)
-                {
-                    try { proc.Kill(entireProcessTree: true); } catch { }
-                }
-            }
+            return (true, streamInfo.Url, "");
         }
-        finally
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException)
         {
-            DeleteTempFileQuietly(tempCookies);
+            return (false, "", "ストリーム URL 解決タイムアウト");
+        }
+        catch (Exception ex)
+        {
+            return (false, "", ex.Message);
         }
     }
 
     private static async Task<(bool Ok, double AvgMbs, double PeakMbs, double TotalMb, double StartupSec, string ErrorDetail)>
-        MeasureYtDlpBurstCoreAsync(
-            string ytdlpPath,
+        MeasureYouTubeBurstCoreAsync(
             int localProxyPort,
             string videoUrl,
             bool useCookies,
@@ -541,212 +443,137 @@ public static class SpeedTestService
             Action<string>? onStage = null,
             Action<double>? onFirstByte = null)
     {
-        string? tempCookies = useCookies ? PrepareTempYtCookiesFile(ytdlpPath) : null;
+        var videoId = VideoId.TryParse(videoUrl?.Trim() ?? "");
+        if (!videoId.HasValue)
+            return (false, 0, 0, 0, 0, "YouTube 動画 URL が不正です");
+
+        string lastStage = LocalizationService.Get("Stage_YtStarting");
+        void ReportStage(string s)
+        {
+            lastStage = s;
+            onStage?.Invoke(s);
+        }
+
+        long totalStartTs = Stopwatch.GetTimestamp();
+        long dlStartTs = 0;
+        long totalBytes = 0;
+        long prevBytes = 0;
+        double prevTime = 0;
+        double lastUiTime = 0;
+        double measuredPeakMbs = 0;
+        bool timedOutBeforeData = false;
+        string? fetchError = null;
+        byte[]? rented = null;
+
+        using var httpClient = CreateYouTubeProxyHttpClient(localProxyPort);
+        var youtube = CreateYoutubeClient(httpClient, useCookies);
+
         try
         {
-            var psi = new ProcessStartInfo
-            {
-                FileName = ytdlpPath,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                CreateNoWindow = true
-            };
+            ReportStage(LocalizationService.Get("Stage_YtFetchingApi"));
 
-            psi.ArgumentList.Add("--no-playlist");
-            psi.ArgumentList.Add("--no-warnings");
-            psi.ArgumentList.Add("--no-part");
-            psi.ArgumentList.Add("--no-cache-dir");
-            psi.ArgumentList.Add("--no-check-certificates");
-            if (!string.IsNullOrEmpty(tempCookies))
+            IStreamInfo? streamInfo;
+            using (var manifestCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
             {
-                psi.ArgumentList.Add("--cookies");
-                psi.ArgumentList.Add(tempCookies);
-            }
-            psi.ArgumentList.Add("--newline");
-            psi.ArgumentList.Add("-f");
-            psi.ArgumentList.Add("b[height<=1080]/bv*[height<=1080]/b");
-            psi.ArgumentList.Add("-N");
-            psi.ArgumentList.Add("4");
-            psi.ArgumentList.Add("--proxy");
-            psi.ArgumentList.Add($"http://127.0.0.1:{localProxyPort}");
-            int socketTimeoutSec = Math.Max(1, (int)Math.Ceiling(SettingsService.MeasureTimeoutMs / 1000.0));
-            psi.ArgumentList.Add("--socket-timeout");
-            psi.ArgumentList.Add(socketTimeoutSec.ToString());
-            psi.ArgumentList.Add("-o");
-            psi.ArgumentList.Add("-");
-            psi.ArgumentList.Add(videoUrl);
-
-            string lastStage = LocalizationService.Get("Stage_YtDlpStarting");
-            string? ytdlpError = null;
-            string? lastStderrLine = null;
-            bool timedOutBeforeData = false;
-
-            void ReportStage(string s)
-            {
-                lastStage = s;
-                onStage?.Invoke(s);
+                manifestCts.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(6000, SettingsService.MeasureTimeoutMs)));
+                var manifest = await youtube.Videos.Streams.GetManifestAsync(videoId.Value, manifestCts.Token).ConfigureAwait(false);
+                streamInfo = SelectBestSpeedTestStream(manifest);
             }
 
-            using var proc = new Process { StartInfo = psi };
-            try
+            if (streamInfo == null)
+                return (false, 0, 0, 0, Math.Round(Stopwatch.GetElapsedTime(totalStartTs).TotalSeconds, 2), "再生可能なストリームが見つかりませんでした");
+
+            ReportStage(LocalizationService.Format("Stage_YtFormatFmt", DescribeStreamFormat(streamInfo)));
+            ReportStage(LocalizationService.Get("Stage_YtConnectingCdn"));
+
+            using var firstByteCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            firstByteCts.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(3000, SettingsService.MeasureTimeoutMs)));
+
+            await using var stream = await youtube.Videos.Streams.GetAsync(streamInfo, firstByteCts.Token).ConfigureAwait(false);
+            rented = ArrayPool<byte>.Shared.Rent(MeasurementPatterns.BufferSize);
+            var mem = rented.AsMemory(0, MeasurementPatterns.BufferSize);
+
+            int firstRead = await stream.ReadAsync(mem, firstByteCts.Token).ConfigureAwait(false);
+            if (firstRead <= 0)
             {
-                ReportStage(lastStage);
-                if (!proc.Start())
-                    return (false, 0, 0, 0, 0, "yt-dlp 起動失敗");
-                ReportStage(LocalizationService.Get("Stage_YtConnecting"));
-            }
-            catch (Exception ex)
-            {
-                return (false, 0, 0, 0, 0, $"yt-dlp 起動例外: {ex.Message}");
+                double startupEmpty = Math.Round(Stopwatch.GetElapsedTime(totalStartTs).TotalSeconds, 2);
+                return (false, 0, 0, 0, startupEmpty, $"受信データ不足 (0B / 最終段階: {lastStage})");
             }
 
-            long totalBytes = 0;
-            var drainTask = Task.Run(async () =>
+            dlStartTs = Stopwatch.GetTimestamp();
+            totalBytes = firstRead;
+            prevBytes = firstRead;
+            double firstByteSec = Math.Round(Stopwatch.GetElapsedTime(totalStartTs, dlStartTs).TotalSeconds, 2);
+            onFirstByte?.Invoke(firstByteSec);
+
+            using var dlCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            dlCts.CancelAfter(TimeSpan.FromSeconds(MeasurementPatterns.YtMaxDurationSeconds + 2.0));
+            var dlToken = dlCts.Token;
+
+            while (totalBytes < MeasurementPatterns.YtTargetMaxBytes)
             {
-                var rented = ArrayPool<byte>.Shared.Rent(MeasurementPatterns.BufferSize);
-                try
+                int read = await stream.ReadAsync(mem, dlToken).ConfigureAwait(false);
+                if (read <= 0) break;
+
+                totalBytes += read;
+                double elapsed = Stopwatch.GetElapsedTime(dlStartTs).TotalSeconds;
+                double dt = elapsed - prevTime;
+                if (dt >= 0.2)
                 {
-                    var mem = rented.AsMemory(0, MeasurementPatterns.BufferSize);
-                    var stream = proc.StandardOutput.BaseStream;
-                    while (true)
+                    long deltaBytes = totalBytes - prevBytes;
+                    if (deltaBytes > 0)
                     {
-                        int read = await stream.ReadAsync(mem, ct).ConfigureAwait(false);
-                        if (read <= 0) break;
-                        Interlocked.Add(ref totalBytes, read);
+                        double instantMbs = (deltaBytes / 1048576.0) / dt;
+                        if (instantMbs > measuredPeakMbs) measuredPeakMbs = instantMbs;
+                        if ((elapsed - lastUiTime) * 1000.0 >= SettingsService.UiUpdateIntervalMs)
+                        {
+                            onProgress?.Invoke(instantMbs, totalBytes / 1048576.0, elapsed);
+                            lastUiTime = elapsed;
+                        }
                     }
+                    prevBytes = totalBytes;
+                    prevTime = elapsed;
                 }
-                catch { }
-                finally { ArrayPool<byte>.Shared.Return(rented); }
-            }, CancellationToken.None);
 
-            double reportedPeakMbs = 0;
-            var speedRegex = MeasurementPatterns.YtDlpSpeedRegex();
-            var stderrTask = Task.Run(async () =>
-            {
-                try
-                {
-                    while (await proc.StandardError.ReadLineAsync(ct).ConfigureAwait(false) is { } line)
-                    {
-                        var m = speedRegex.Match(line);
-                        if (m.Success && double.TryParse(m.Groups["speed"].ValueSpan, CultureInfo.InvariantCulture, out double val))
-                        {
-                            double mbs = m.Groups["unit"].Value.ToUpperInvariant() switch
-                            {
-                                "GIB" or "GB" => val * 1024.0,
-                                "MIB" or "MB" => val,
-                                "KIB" or "KB" => val / 1024.0,
-                                _ => 0
-                            };
-                            if (mbs > reportedPeakMbs) reportedPeakMbs = mbs;
-                            continue;
-                        }
-                        if (!string.IsNullOrWhiteSpace(line))
-                            lastStderrLine = line.Trim();
-
-                        int errIdx = line.IndexOf("ERROR:", StringComparison.OrdinalIgnoreCase);
-                        if (errIdx >= 0)
-                            ytdlpError = line[errIdx..].Trim();
-
-                        if (Interlocked.Read(ref totalBytes) == 0)
-                            NotifyYtDlpStage(line, ReportStage);
-                    }
-                }
-                catch { }
-            }, CancellationToken.None);
-
-            long totalStartTs = Stopwatch.GetTimestamp();
-            long dlStartTs = 0;
-            long prevBytes = 0;
-            double prevTime = 0;
-            double lastUiTime = 0;
-            double measuredPeakMbs = 0;
-
-            try
-            {
-                while (!proc.HasExited)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    await Task.Delay(100, ct).ConfigureAwait(false);
-
-                    long curBytes = Interlocked.Read(ref totalBytes);
-                    if (dlStartTs == 0)
-                    {
-                        if (curBytes > 0)
-                        {
-                            dlStartTs = Stopwatch.GetTimestamp();
-                            prevBytes = curBytes;
-                            prevTime = 0;
-                            double firstByteSec = Math.Round(Stopwatch.GetElapsedTime(totalStartTs, dlStartTs).TotalSeconds, 2);
-                            onFirstByte?.Invoke(firstByteSec);
-                        }
-                        else if (Stopwatch.GetElapsedTime(totalStartTs).TotalMilliseconds >= Math.Max(1500, SettingsService.MeasureTimeoutMs))
-                        {
-                            timedOutBeforeData = true;
-                            break;
-                        }
-                        continue;
-                    }
-
-                    double elapsed = Stopwatch.GetElapsedTime(dlStartTs).TotalSeconds;
-                    double dt = elapsed - prevTime;
-                    if (dt >= 0.2)
-                    {
-                        long deltaBytes = curBytes - prevBytes;
-                        if (deltaBytes > 0)
-                        {
-                            double instantMbs = (deltaBytes / 1048576.0) / dt;
-                            if (instantMbs > measuredPeakMbs) measuredPeakMbs = instantMbs;
-                            if ((elapsed - lastUiTime) * 1000.0 >= SettingsService.UiUpdateIntervalMs)
-                            {
-                                onProgress?.Invoke(instantMbs, curBytes / 1048576.0, elapsed);
-                                lastUiTime = elapsed;
-                            }
-                        }
-                        prevBytes = curBytes;
-                        prevTime = elapsed;
-                    }
-
-                    if (curBytes >= MeasurementPatterns.YtTargetMaxBytes || elapsed >= MeasurementPatterns.YtMaxDurationSeconds)
-                        break;
-                }
+                if (elapsed >= MeasurementPatterns.YtMaxDurationSeconds)
+                    break;
             }
-            finally
-            {
-                if (!proc.HasExited)
-                {
-                    try { proc.Kill(entireProcessTree: true); } catch { }
-                }
-            }
-
-            try { await Task.WhenAll(drainTask, stderrTask).ConfigureAwait(false); } catch { }
-
-            long finalBytes = Interlocked.Read(ref totalBytes);
-            double startupSec = dlStartTs != 0
-                ? Math.Round(Stopwatch.GetElapsedTime(totalStartTs, dlStartTs).TotalSeconds, 2)
-                : Math.Round(Stopwatch.GetElapsedTime(totalStartTs).TotalSeconds, 2);
-            double finalSec = dlStartTs != 0 ? Stopwatch.GetElapsedTime(dlStartTs).TotalSeconds : 0;
-            if (finalBytes < 10240 || finalSec <= 0.05)
-            {
-                string reason = !string.IsNullOrWhiteSpace(ytdlpError)
-                    ? ytdlpError
-                    : timedOutBeforeData
-                        ? $"タイムアウト ({SettingsService.MeasureTimeoutMs}ms / 最終段階: {lastStage})"
-                        : !string.IsNullOrWhiteSpace(lastStderrLine)
-                            ? $"{lastStderrLine} (最終段階: {lastStage})"
-                            : $"受信データ不足 ({finalBytes}B / 最終段階: {lastStage})";
-                return (false, 0, 0, 0, startupSec, reason);
-            }
-
-            double totalMb = finalBytes / 1048576.0;
-            double avgMbs = totalMb / finalSec;
-            double peakMbs = Math.Max(Math.Max(measuredPeakMbs, reportedPeakMbs), avgMbs);
-            return (true, avgMbs, peakMbs, totalMb, startupSec, "");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException)
+        {
+            if (dlStartTs == 0)
+                timedOutBeforeData = true;
+        }
+        catch (Exception ex)
+        {
+            fetchError = ex.Message;
         }
         finally
         {
-            DeleteTempFileQuietly(tempCookies);
+            if (rented != null)
+                ArrayPool<byte>.Shared.Return(rented);
         }
+
+        double startupSec = dlStartTs != 0
+            ? Math.Round(Stopwatch.GetElapsedTime(totalStartTs, dlStartTs).TotalSeconds, 2)
+            : Math.Round(Stopwatch.GetElapsedTime(totalStartTs).TotalSeconds, 2);
+        double finalSec = dlStartTs != 0 ? Stopwatch.GetElapsedTime(dlStartTs).TotalSeconds : 0;
+
+        if (totalBytes < 10240 || finalSec <= 0.05)
+        {
+            string reason = !string.IsNullOrWhiteSpace(fetchError)
+                ? fetchError
+                : timedOutBeforeData
+                    ? $"タイムアウト ({SettingsService.MeasureTimeoutMs}ms / 最終段階: {lastStage})"
+                    : $"受信データ不足 ({totalBytes}B / 最終段階: {lastStage})";
+            return (false, 0, 0, 0, startupSec, reason);
+        }
+
+        double totalMb = totalBytes / 1048576.0;
+        double avgMbs = totalMb / finalSec;
+        double peakMbs = Math.Max(measuredPeakMbs, avgMbs);
+        return (true, avgMbs, peakMbs, totalMb, startupSec, "");
     }
 
     private static async Task<TwitterTierMetric> MeasureTwitterSiteAsync(HttpClient client, string nodeName, CancellationToken ct)
@@ -816,29 +643,6 @@ public static class SpeedTestService
 
         string err = r.LastHttpError > 0 ? $"HTTP {r.LastHttpError}" : LocalizationService.Get("Detail_ConnTimeout");
         return new TwitterTierMetric(false, 0, 0, 0, null, "-", "-", err);
-    }
-
-    private static void NotifyYtDlpStage(string line, Action<string> onStage)
-    {
-        if (line.Contains("Downloading webpage", StringComparison.OrdinalIgnoreCase))
-            onStage(LocalizationService.Get("Stage_YtFetchingPage"));
-        else if (line.Contains("player API JSON", StringComparison.OrdinalIgnoreCase))
-            onStage(LocalizationService.Get("Stage_YtFetchingApi"));
-        else if (line.Contains("m3u8 information", StringComparison.OrdinalIgnoreCase))
-            onStage(LocalizationService.Get("Stage_YtFetchingM3u8"));
-        else if (line.Contains("Downloading 1 format", StringComparison.OrdinalIgnoreCase))
-        {
-            int idx = line.IndexOf(':');
-            string fmt = idx >= 0 ? line[(idx + 1)..].Trim() : "";
-            onStage(LocalizationService.Format("Stage_YtFormatFmt", fmt));
-        }
-        else if (line.Contains("[download] Destination:", StringComparison.OrdinalIgnoreCase))
-            onStage(LocalizationService.Get("Stage_YtConnectingCdn"));
-        else if (line.Contains("ERROR:", StringComparison.OrdinalIgnoreCase))
-        {
-            int idx = line.IndexOf("ERROR:", StringComparison.OrdinalIgnoreCase);
-            onStage(line[idx..].Trim());
-        }
     }
 }
 

@@ -191,7 +191,7 @@ public partial class MainWindow
 
     private async Task LoadProfileIntoMihomoAsync(SubscriptionProfile profile, bool loadedFromCache, bool isUpdate)
     {
-        var mihomoPath = ToolDownloadService.ResolveMihomoPath(ResolveToolInputPath(TxtMihomoPath.Text));
+        var mihomoPath = ToolDownloadService.ResolveMihomoPath(ResolveToolInputPath(_configuredMihomoPath));
         if (mihomoPath == null)
         {
             AppendLog(LocalizationService.Get("Log_AutoDownloadMihomo"));
@@ -200,7 +200,7 @@ public partial class MainWindow
                 (ct, progress) => ToolDownloadService.DownloadLatestMihomoAsync(
                     s => Dispatcher.InvokeAsync(() => LblStatus.Content = s).Task, ct, progress),
                 CancellationToken.None);
-            TxtMihomoPath.Text = ToDisplayToolPath(mihomoPath);
+            _configuredMihomoPath = mihomoPath;
             RefreshToolsUpdatedDisplay();
         }
 

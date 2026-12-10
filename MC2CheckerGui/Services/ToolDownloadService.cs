@@ -14,7 +14,7 @@ using System.Threading.Tasks;
 
 namespace MC2CheckerGui.Services;
 
-/// <summary>mihomo.exe と yt-dlp.exe の配置解決・リリース情報管理・最新リリース取得。</summary>
+/// <summary>mihomo.exe の配置解決・リリース情報管理・最新リリース取得。</summary>
 public static class ToolDownloadService
 {
     public sealed record GitHubReleaseInfo(string TagName, DateTime PublishedAtLocal, string? AssetUrl, string? AssetName);
@@ -36,9 +36,6 @@ public static class ToolDownloadService
 
     public static string? ResolveMihomoPath(string? configuredPath)
         => ResolveToolPath(configuredPath, "mihomo.exe");
-
-    public static string? ResolveYtDlpPath(string? configuredPath)
-        => ResolveToolPath(configuredPath, "yt-dlp.exe");
 
     private static string? ResolveToolPath(string? configuredPath, string defaultFileName)
     {
@@ -74,7 +71,7 @@ public static class ToolDownloadService
         catch { return new ToolsMetadataStore(); }
     }
 
-    private static void SaveToolMetadata(bool isMihomo, string tagName, DateTime releaseDate)
+    private static void SaveMihomoMetadata(string tagName, DateTime releaseDate)
     {
         lock (MetadataLock)
         {
@@ -82,9 +79,7 @@ public static class ToolDownloadService
             {
                 Directory.CreateDirectory(SettingsService.ToolsDir);
                 var store = LoadMetadataUnsafe();
-                var info = new ToolMetadata { Version = tagName, ReleaseDate = releaseDate };
-                if (isMihomo) store.Mihomo = info;
-                else store.YtDlp = info;
+                store.Mihomo = new ToolMetadata { Version = tagName, ReleaseDate = releaseDate };
                 File.WriteAllText(
                     MetadataPath,
                     JsonSerializer.Serialize(store, AppJsonContext.Pretty.ToolsMetadataStore),
@@ -116,20 +111,11 @@ public static class ToolDownloadService
                     name.Contains("amd64", StringComparison.OrdinalIgnoreCase) &&
                     !name.Contains("compatible", StringComparison.OrdinalIgnoreCase) &&
                     name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase),
-            null,
-            ct);
-
-    public static Task<GitHubReleaseInfo> FetchLatestYtDlpReleaseAsync(CancellationToken ct = default)
-        => FetchLatestReleaseAsync(
-            "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest",
-            name => string.Equals(name, "yt-dlp.exe", StringComparison.OrdinalIgnoreCase),
-            "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe",
             ct);
 
     private static async Task<GitHubReleaseInfo> FetchLatestReleaseAsync(
         string apiUrl,
         Func<string, bool> assetMatcher,
-        string? fallbackUrl,
         CancellationToken ct)
     {
         using var resp = await ApiHttp.Value.GetAsync(apiUrl, ct).ConfigureAwait(false);
@@ -143,8 +129,8 @@ public static class ToolDownloadService
             ? dto.ToLocalTime().DateTime
             : DateTime.Now;
 
-        string? downloadUrl = fallbackUrl;
-        string? assetName = fallbackUrl != null ? "yt-dlp.exe" : null;
+        string? downloadUrl = null;
+        string? assetName = null;
 
         if (doc.RootElement.TryGetProperty("assets", out var assets) && assets.ValueKind == JsonValueKind.Array)
         {
@@ -192,40 +178,13 @@ public static class ToolDownloadService
             string destExe = Path.Combine(SettingsService.ToolsDir, "mihomo.exe");
             File.Copy(extractedExe, destExe, overwrite: true);
             try { File.SetLastWriteTime(destExe, release.PublishedAtLocal); } catch { }
-            SaveToolMetadata(isMihomo: true, release.TagName, release.PublishedAtLocal);
+            SaveMihomoMetadata(release.TagName, release.PublishedAtLocal);
             return Path.GetFullPath(destExe);
         }
         finally
         {
             try { if (Directory.Exists(extractDir)) Directory.Delete(extractDir, recursive: true); } catch { }
             try { if (File.Exists(tempZip)) File.Delete(tempZip); } catch { }
-        }
-    }
-
-    public static async Task<string> DownloadLatestYtDlpAsync(
-        Func<string, Task>? onStatus,
-        CancellationToken ct,
-        Action<double, double, double>? onProgress = null)
-    {
-        Directory.CreateDirectory(SettingsService.ToolsDir);
-        if (onStatus != null) await onStatus("Downloading yt-dlp...");
-
-        var release = await FetchLatestYtDlpReleaseAsync(ct).ConfigureAwait(false);
-        string url = release.AssetUrl ?? "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe";
-        string destExe = Path.Combine(SettingsService.ToolsDir, "yt-dlp.exe");
-        string tempExe = destExe + ".tmp";
-
-        try
-        {
-            await DownloadFileWithSpeedAsync(url, tempExe, ct, onProgress).ConfigureAwait(false);
-            File.Move(tempExe, destExe, overwrite: true);
-            try { File.SetLastWriteTime(destExe, release.PublishedAtLocal); } catch { }
-            SaveToolMetadata(isMihomo: false, release.TagName, release.PublishedAtLocal);
-            return Path.GetFullPath(destExe);
-        }
-        finally
-        {
-            try { if (File.Exists(tempExe)) File.Delete(tempExe); } catch { }
         }
     }
 

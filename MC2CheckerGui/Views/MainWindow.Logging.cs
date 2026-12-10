@@ -122,7 +122,7 @@ public partial class MainWindow
     {
         var list = targetResults ?? LeftResultPane.ActiveResults;
         double totalMb = 0;
-        for (int i = 0; i < list.Count; i++) totalMb += list[i].TotalMb ?? 0.0;
+        for (int i = 0; i < list.Count; i++) totalMb += list[i].BilledTotalMb ?? 0.0;
         if (totalMb <= 0) return baseMessage;
 
         return totalMb >= 1024.0

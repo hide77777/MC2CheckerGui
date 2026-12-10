@@ -36,6 +36,10 @@ public sealed class ResultTabItem : ObservableObject
 
     public string FilterText { get; set; } = "";
     public string ExcludeText { get; set; } = "";
+    public string SpeedFilterKey { get; set; } = "AVG_SPEED";
+    public string SpeedFilterMin { get; set; } = "";
+    public string LatencyFilterKey { get; set; } = "IPV4_LATENCY";
+    public string LatencyFilterMax { get; set; } = "";
     public int PaneIndex { get; set; } // 0 = 左ペイン, 1 = 右ペイン
 
     private DateTime _createdAt = DateTime.Now;
@@ -89,6 +93,10 @@ public sealed class SavedTabState
     public string Summary { get; set; } = "";
     public string FilterText { get; set; } = "";
     public string ExcludeText { get; set; } = "";
+    public string SpeedFilterKey { get; set; } = "AVG_SPEED";
+    public string SpeedFilterMin { get; set; } = "";
+    public string LatencyFilterKey { get; set; } = "IPV4_LATENCY";
+    public string LatencyFilterMax { get; set; } = "";
     public int PaneIndex { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.Now;
     public bool IsDefaultEmpty { get; set; }

@@ -1,3 +1,4 @@
+using MC2CheckerGui.Helpers;
 using MC2CheckerGui.Models;
 using MC2CheckerGui.Services;
 using MC2CheckerGui.Services.Measurement;
@@ -63,23 +64,6 @@ public partial class MainWindow
 
         try
         {
-            string? ytdlpPath = null;
-            if (mode == "YT_SPEED")
-            {
-                ytdlpPath = ToolDownloadService.ResolveYtDlpPath(ResolveToolInputPath(TxtYtDlpPath.Text));
-                if (ytdlpPath == null)
-                {
-                    AppendLog(LocalizationService.Get("Log_AutoDownloadYtDlp"));
-                    ytdlpPath = await DownloadToolWithLogProgressAsync(
-                        "yt-dlp.exe",
-                        (token, progress) => ToolDownloadService.DownloadLatestYtDlpAsync(
-                            s => Dispatcher.InvokeAsync(() => LblStatus.Content = s).Task, token, progress),
-                        ct);
-                    TxtYtDlpPath.Text = ToDisplayToolPath(ytdlpPath);
-                    RefreshToolsUpdatedDisplay();
-                }
-            }
-
             if (!string.IsNullOrEmpty(routerBaseUrl))
             {
                 try
@@ -109,7 +93,7 @@ public partial class MainWindow
                 return;
             }
 
-            await RunSpeedTestsAsync(api, runTab, mode, modeLabel, targetUrl, ytdlpPath, targetNodes, ct);
+            await RunSpeedTestsAsync(api, runTab, mode, modeLabel, targetUrl, targetNodes, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -180,8 +164,9 @@ public partial class MainWindow
         List<(int Index, string Name)> targetNodes,
         CancellationToken ct)
     {
-        const int concurrency = LocalMihomoService.RegionCheckConcurrency;
-        AppendLog(LocalizationService.Format("Log_ParallelRunningFmt", concurrency, modeLabel));
+        int requestedConcurrency = Math.Clamp(SettingsService.ParallelConcurrency, 1, LocalMihomoService.MaxCheckConcurrency);
+        int concurrency = Math.Min(requestedConcurrency, Math.Max(1, targetNodes.Count));
+        AppendLog(LocalizationService.Format("Log_ParallelRunningFmt", requestedConcurrency, modeLabel));
 
         double timeoutSec = Math.Max(0.5, SettingsService.MeasureTimeoutMs / 1000.0);
         var workerClients = Enumerable.Range(0, concurrency)
@@ -324,7 +309,6 @@ public partial class MainWindow
         string mode,
         string modeLabel,
         string targetUrl,
-        string? ytdlpPath,
         List<(int Index, string Name)> targetNodes,
         CancellationToken ct)
     {
@@ -343,14 +327,14 @@ public partial class MainWindow
             {
                 await LocalMihomoService.SwitchNodeAsync(api, LocalMihomoService.TestGroupName, targetNodes[0].Name, ct);
                 await Task.Delay(50, ct);
-                var authLog = AppendLog($"Telegram (TDLib) 認証確認中 ({targetNodes[0].Name})...");
+                var authLog = AppendLog($"Telegram (WTelegram) 認証確認中 ({targetNodes[0].Name})...");
                 var authRes = await TelegramSpeedService.EnsureAuthorizedAsync(
                     tgConfig.ApiId,
                     tgConfig.ApiHash,
                     tgConfig.Phone,
                     SettingsService.ToolsDir,
                     LocalMihomoService.LocalProxyPort,
-                    (t, m) => Dispatcher.Invoke(() => TelegramSetupDialog.PromptText(this, t, m)),
+                    (t, m, isPwd) => Dispatcher.Invoke(() => TelegramSetupDialog.PromptText(this, t, m, isPwd)),
                     ct,
                     status => UpdateLogSuffix(authLog, $" {status}"));
 
@@ -402,7 +386,7 @@ public partial class MainWindow
             return false;
         }
 
-        if (mode == "YT_SPEED" && targetNodes.Count > 0 && !string.IsNullOrWhiteSpace(ytdlpPath))
+        if (mode == "YT_SPEED" && targetNodes.Count > 0)
         {
             int maxPreResolveTries = Math.Min(3, targetNodes.Count);
             for (int p = 0; p < maxPreResolveTries; p++)
@@ -414,8 +398,8 @@ public partial class MainWindow
 
                 await Task.Delay(50, ct);
                 AppendLog($"[事前解析] {probeNode} -> ストリーム直リンク解決中...");
-                var ytResolved = await SpeedTestService.ResolveYtDlpStreamUrlAsync(
-                    ytdlpPath, LocalMihomoService.LocalProxyPort, targetUrl, ct,
+                var ytResolved = await SpeedTestService.ResolveYouTubeStreamUrlAsync(
+                    LocalMihomoService.LocalProxyPort, targetUrl, ct,
                     onLog: msg => _ = Dispatcher.InvokeAsync(() => AppendLog(msg)),
                     refreshCookiesAsync: TryRefreshYtCookiesForSessionAsync);
                 if (ytResolved.Ok)
@@ -491,7 +475,7 @@ public partial class MainWindow
 
                             string initStage = !string.IsNullOrEmpty(resolvedYtStreamUrl)
                                 ? LocalizationService.Get("Stage_DirectDownloading")
-                                : LocalizationService.Get("Stage_YtDlpStarting");
+                                : LocalizationService.Get("Stage_YtStarting");
                             var row = new MeasureResult(nodeIndex, node, statusMeasuring, "-", "-", null, "-", null, null, null, null, initStage);
                             runTab.Results.Add(row);
                             ScrollActiveRunRowIntoView(runTab, row);
@@ -546,7 +530,8 @@ public partial class MainWindow
                                     row.AvgSpeed = direct.AvgMbs;
                                     row.PeakSpeed = direct.PeakMbs;
                                     row.TotalMb = direct.TotalMb;
-                                    row.Detail = $"{FormatMeasuredIpTag(direct.IpVersion)}{row.TotalMb:F1} MB (Direct) DL時間：{directElapsedSec:F1} s";
+                                    string directTraffic = RegionMatcher.FormatDetailTraffic(direct.TotalMb, node, "F1");
+                                    row.Detail = $"{FormatMeasuredIpTag(direct.IpVersion)}{directTraffic} (Direct) DL時間：{directElapsedSec:F1} s";
 
                                     var ipTag = FormatIpLogTag(row.Ipv4, row.Ipv6);
                                     AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [OK]{ipTag} Avg {direct.AvgMbs:F2} MB/s | Peak {direct.PeakMbs:F2} MB/s (Direct) DL時間：{directElapsedSec:F1} s");
@@ -563,20 +548,20 @@ public partial class MainWindow
                                 row.Ipv6LatencyMs = null;
                                 row.StartupSec = null;
 
-                                AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> Direct 計測失敗 ({direct.ErrorDetail}) -> 個別 yt-dlp へ切替");
-                                logLine = AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> {modeLabel} (yt-dlp) ... ");
-                                SetTimerTarget(row, LocalizationService.Get("Stage_YtDlpStarting"));
+                                AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> Direct 計測失敗 ({direct.ErrorDetail}) -> 個別 YouTube 計測へ切替");
+                                logLine = AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> {modeLabel} (YoutubeExplode) ... ");
+                                SetTimerTarget(row, LocalizationService.Get("Stage_YtStarting"));
                             }
 
                             if (!usedDirectHttp)
                             {
-                                long ytdlpDlStartTs = Stopwatch.GetTimestamp();
+                                long ytDlStartTs = Stopwatch.GetTimestamp();
                                 var ipTracker = new MeasuredIpTracker();
                                 Action<string, string, string> onYtEndpoint = (ver, ip, host) =>
                                     ApplyEndpointImmediate(row, ver, ip, host, row.StartupSec.HasValue ? Math.Round(row.StartupSec.Value * 1000, 0) : null, IsNodeActive);
 
-                                var spd = await SpeedTestService.MeasureYtDlpBurstAsync(
-                                    ytdlpPath!, LocalMihomoService.LocalProxyPort, targetUrl, ct,
+                                var spd = await SpeedTestService.MeasureYouTubeBurstAsync(
+                                    LocalMihomoService.LocalProxyPort, targetUrl, ct,
                                     onProgress: (curMbs, curMb, elapsed) =>
                                     {
                                         ipTracker.TryProbeAsync(api, node, ct, speedClient, onDetected: onYtEndpoint);
@@ -644,7 +629,7 @@ public partial class MainWindow
 
                                 UpdateLogSuffix(logLine, LocalizationService.Format("Log_SpeedDoneFmt", spd.AvgMbs, spd.TotalMb));
                                 string exitRegion = await regionTask;
-                                double ytdlpElapsedSec = Math.Round(Stopwatch.GetElapsedTime(ytdlpDlStartTs).TotalSeconds, 1);
+                                double ytElapsedSec = Math.Round(Stopwatch.GetElapsedTime(ytDlStartTs).TotalSeconds, 1);
 
                                 speedOkCount++;
                                 row.Status = "OK";
@@ -654,7 +639,8 @@ public partial class MainWindow
                                 row.AvgSpeed = Math.Round(spd.AvgMbs, 2);
                                 row.PeakSpeed = Math.Round(spd.PeakMbs, 2);
                                 row.TotalMb = Math.Round(spd.TotalMb, 1);
-                                row.Detail = $"{FormatMeasuredIpTag(measuredIpVer)}{row.TotalMb:F1} MB DL時間：{ytdlpElapsedSec:F1} s";
+                                string ytTraffic = RegionMatcher.FormatDetailTraffic(row.TotalMb.Value, node, "F1");
+                                row.Detail = $"{FormatMeasuredIpTag(measuredIpVer)}{ytTraffic} DL時間：{ytElapsedSec:F1} s";
 
                                 var ipTag = FormatIpLogTag(row.Ipv4, row.Ipv6);
                                 AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [OK]{ipTag} Avg {spd.AvgMbs:F2} MB/s | Peak {spd.PeakMbs:F2} MB/s");
@@ -730,7 +716,11 @@ public partial class MainWindow
                                 row.AvgSpeed = spd.AvgMbs;
                                 row.PeakSpeed = spd.PeakMbs;
                                 row.TotalMb = spd.TotalMb;
-                                row.Detail = $"{FormatMeasuredIpTag(spd.IpVersion)}TTFB {spd.LatencySec:F2}s / DL {spd.DlTimeSec:F2}s";
+                                double dlMult = RegionMatcher.GetTrafficMultiplier(node);
+                                string dlTrafficPart = RegionMatcher.HasNonUnitMultiplier(dlMult)
+                                    ? $" ({RegionMatcher.FormatDetailTraffic(spd.TotalMb, node, "F1")})"
+                                    : "";
+                                row.Detail = $"{FormatMeasuredIpTag(spd.IpVersion)}TTFB {spd.LatencySec:F2}s / DL {spd.DlTimeSec:F2}s{dlTrafficPart}";
                                 var ipTag = FormatIpLogTag(row.Ipv4, row.Ipv6);
                                 AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [OK]{ipTag} Avg {spd.AvgMbs:F2} MB/s (Peak {spd.PeakMbs:F2} MB/s)");
                             }
@@ -753,9 +743,11 @@ public partial class MainWindow
                             var logLine = AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> {modeLabel} ... ");
 
                             string twStage = LocalizationService.Get("Stage_TwConnecting");
+                            double twMult = RegionMatcher.GetTrafficMultiplier(node);
+                            double? twSubMult = RegionMatcher.HasNonUnitMultiplier(twMult) ? twMult : null;
                             var siteRow = new MeasureResult(nodeIndex, node, statusMeasuring, "-", "-", null, "-", null, null, null, null, twStage, SubOrder: 0);
-                            var imgRow = new MeasureResult(nodeIndex, LocalizationService.Get("Row_TwitterImg"), statusWaiting, "-", "-", null, "-", null, null, null, null, "-", SubOrder: 1);
-                            var vidRow = new MeasureResult(nodeIndex, LocalizationService.Get("Row_TwitterVid"), statusWaiting, "-", "-", null, "-", null, null, null, null, "-", SubOrder: 2);
+                            var imgRow = new MeasureResult(nodeIndex, LocalizationService.Get("Row_TwitterImg"), statusWaiting, "-", "-", null, "-", null, null, null, null, "-", SubOrder: 1, TrafficMultiplierOverride: twSubMult);
+                            var vidRow = new MeasureResult(nodeIndex, LocalizationService.Get("Row_TwitterVid"), statusWaiting, "-", "-", null, "-", null, null, null, null, "-", SubOrder: 2, TrafficMultiplierOverride: twSubMult);
 
                             runTab.Results.Add(siteRow);
                             runTab.Results.Add(imgRow);
@@ -867,7 +859,7 @@ public partial class MainWindow
                             var tg = await TelegramSpeedService.MeasureMediaAsync(
                                 tgConfig!.ApiId, tgConfig.ApiHash, tgConfig.Phone, targetUrl,
                                 SettingsService.ToolsDir, LocalMihomoService.LocalProxyPort,
-                                (t, m) => Dispatcher.Invoke(() => TelegramSetupDialog.PromptText(this, t, m)),
+                                (t, m, isPwd) => Dispatcher.Invoke(() => TelegramSetupDialog.PromptText(this, t, m, isPwd)),
                                 ct,
                                 status =>
                                 {
@@ -977,7 +969,8 @@ public partial class MainWindow
                                 row.AvgSpeed = tg.AvgMbs;
                                 row.PeakSpeed = tg.PeakMbs;
                                 row.TotalMb = tg.TotalMb;
-                                row.Detail = $"{protoTag}{dcLabel} | {tg.TotalMb:F1}MB | 接続 {tg.LatencySec:F2}s";
+                                string tgTraffic = RegionMatcher.FormatDetailTraffic(tg.TotalMb, node, "F1");
+                                row.Detail = $"{protoTag}{dcLabel} | {tgTraffic} | 接続 {tg.LatencySec:F2}s";
                                 var ipTag = FormatIpLogTag(row.Ipv4, row.Ipv6);
                                 AppendLog($"[{i + 1}/{targetNodes.Count}] {node} -> [OK]{ipTag} Avg {tg.AvgMbs:F2} MB/s | Peak {tg.PeakMbs:F2} MB/s ({row.Detail})");
                             }

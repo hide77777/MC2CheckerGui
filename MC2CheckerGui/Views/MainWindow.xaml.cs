@@ -53,7 +53,7 @@ public partial class MainWindow : Window
     private DispatcherTimer? _nodeBadgeRefreshTimer;
 
     private ToolDownloadService.GitHubReleaseInfo? _latestMihomoRelease;
-    private ToolDownloadService.GitHubReleaseInfo? _latestYtDlpRelease;
+    private string? _configuredMihomoPath;
     private SubscriptionProfile? _activeProfile;
     private ResultTabItem? _runningTab;
     private CancellationTokenSource? _cts;
@@ -161,11 +161,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            var mTask = ToolDownloadService.FetchLatestMihomoReleaseAsync();
-            var yTask = ToolDownloadService.FetchLatestYtDlpReleaseAsync();
-            await Task.WhenAll(mTask, yTask);
-            _latestMihomoRelease = mTask.Result;
-            _latestYtDlpRelease = yTask.Result;
+            _latestMihomoRelease = await ToolDownloadService.FetchLatestMihomoReleaseAsync();
         }
         catch { }
 
@@ -175,16 +171,17 @@ public partial class MainWindow : Window
 
     private void RefreshToolsUpdatedDisplay()
     {
-        if (LblMihomoInfo == null || LblYtDlpInfo == null) return;
+        if (LblMihomoInfo == null) return;
 
         var meta = ToolDownloadService.LoadMetadata();
 
-        var mihomoResolved = ToolDownloadService.ResolveMihomoPath(ResolveToolInputPath(TxtMihomoPath?.Text));
+        var mihomoResolved = ToolDownloadService.ResolveMihomoPath(ResolveToolInputPath(_configuredMihomoPath));
         if (mihomoResolved != null && File.Exists(mihomoResolved))
         {
             DateTime releaseDate = meta.Mihomo?.ReleaseDate ?? File.GetLastWriteTime(mihomoResolved);
-            string verPart = !string.IsNullOrWhiteSpace(meta.Mihomo?.Version) ? $"{meta.Mihomo.Version} · " : "";
-            LblMihomoInfo.Text = $"{verPart}{releaseDate:yyyy-MM-dd}";
+            LblMihomoInfo.Text = !string.IsNullOrWhiteSpace(meta.Mihomo?.Version)
+                ? meta.Mihomo.Version
+                : $"{releaseDate:yyyy-MM-dd}";
             LblMihomoInfo.ToolTip = $"{mihomoResolved}\nRelease: {releaseDate:yyyy-MM-dd HH:mm}";
         }
         else
@@ -198,27 +195,6 @@ public partial class MainWindow : Window
         BtnUpdateMihomo.ToolTip = mHasNew && _latestMihomoRelease != null
             ? $"{LocalizationService.Get("Tip_UpdateMihomo")} (NEW: {_latestMihomoRelease.TagName} / {_latestMihomoRelease.PublishedAtLocal:yyyy-MM-dd})"
             : LocalizationService.Get("Tip_UpdateMihomo");
-
-        var ytdlpResolved = ToolDownloadService.ResolveYtDlpPath(ResolveToolInputPath(TxtYtDlpPath?.Text));
-        if (ytdlpResolved != null && File.Exists(ytdlpResolved))
-        {
-            DateTime releaseDate = meta.YtDlp?.ReleaseDate ?? File.GetLastWriteTime(ytdlpResolved);
-            LblYtDlpInfo.Text = !string.IsNullOrWhiteSpace(meta.YtDlp?.Version)
-                ? meta.YtDlp.Version
-                : $"{releaseDate:yyyy-MM-dd}";
-            LblYtDlpInfo.ToolTip = $"{ytdlpResolved}\nRelease: {releaseDate:yyyy-MM-dd HH:mm}";
-        }
-        else
-        {
-            LblYtDlpInfo.Text = "";
-            LblYtDlpInfo.ToolTip = null;
-        }
-
-        bool yHasNew = ToolDownloadService.HasNewerRelease(meta.YtDlp, ytdlpResolved, _latestYtDlpRelease);
-        BadgeYtDlpNew.Visibility = yHasNew ? Visibility.Visible : Visibility.Collapsed;
-        BtnUpdateYtDlp.ToolTip = yHasNew && _latestYtDlpRelease != null
-            ? $"{LocalizationService.Get("Tip_UpdateYtDlp")} (NEW: {_latestYtDlpRelease.TagName} / {_latestYtDlpRelease.PublishedAtLocal:yyyy-MM-dd})"
-            : LocalizationService.Get("Tip_UpdateYtDlp");
     }
 
     private void RefreshDataGridHeaders()
@@ -292,8 +268,7 @@ public partial class MainWindow : Window
                 if (_activeProfile != null) _activeProfile.IsSelected = true;
             }
 
-            if (!string.IsNullOrWhiteSpace(data.MihomoPath)) TxtMihomoPath.Text = ToDisplayToolPath(data.MihomoPath);
-            if (!string.IsNullOrWhiteSpace(data.YtDlpPath)) TxtYtDlpPath.Text = ToDisplayToolPath(data.YtDlpPath);
+            _configuredMihomoPath = !string.IsNullOrWhiteSpace(data.MihomoPath) ? data.MihomoPath : null;
             if (!string.IsNullOrWhiteSpace(data.RouterApiUrl)) TxtRouterApiUrl.Text = data.RouterApiUrl;
             if (data.RouterSecret != null) TxtRouterSecret.Text = data.RouterSecret;
             _customRouterGroupNames = data.RouterGroupNames != null ? [.. data.RouterGroupNames] : null;
@@ -314,11 +289,10 @@ public partial class MainWindow : Window
                 if (data.LogPaneHeight > 0) RowLogPane.Height = new GridLength(data.LogPaneHeight, GridUnitType.Star);
             }
 
-            if (data.TopSubWidth > 0 && data.TopStartWidth > 0 && data.TopToolsWidth > 0)
+            if (data.TopSubWidth > 0 && data.TopStartWidth > 0)
             {
                 ColTopSub.Width = new GridLength(data.TopSubWidth, GridUnitType.Star);
                 ColTopStart.Width = new GridLength(data.TopStartWidth, GridUnitType.Star);
-                ColTopTools.Width = new GridLength(data.TopToolsWidth, GridUnitType.Star);
             }
 
             int timeoutMs = data.MeasureTimeoutMs >= 500 ? data.MeasureTimeoutMs : 5000;
@@ -357,6 +331,19 @@ public partial class MainWindow : Window
                 }
             }
 
+            int concurrency = data.ParallelConcurrency > 0
+                ? Math.Clamp(data.ParallelConcurrency, 1, LocalMihomoService.MaxCheckConcurrency)
+                : LocalMihomoService.DefaultCheckConcurrency;
+            SettingsService.ParallelConcurrency = concurrency;
+            foreach (ComboBoxItem item in CmbConcurrency.Items)
+            {
+                if (item.Tag?.ToString() == concurrency.ToString())
+                {
+                    item.IsSelected = true;
+                    break;
+                }
+            }
+
             string ipMode = !string.IsNullOrWhiteSpace(data.MeasureIpMode) ? data.MeasureIpMode : "IPV4";
             SettingsService.MeasureIpMode = ipMode;
             RbMeasureIpv4.IsChecked = ipMode == "IPV4";
@@ -389,8 +376,7 @@ public partial class MainWindow : Window
         {
             Profiles = [.. _profiles],
             ActiveProfileId = _activeProfile?.Id,
-            MihomoPath = ResolveToolInputPath(TxtMihomoPath.Text),
-            YtDlpPath = ResolveToolInputPath(TxtYtDlpPath.Text),
+            MihomoPath = ResolveToolInputPath(_configuredMihomoPath),
             RouterApiUrl = TxtRouterApiUrl.Text.Trim(),
             RouterSecret = TxtRouterSecret.Text.Trim(),
             RouterGroupNames = _customRouterGroupNames != null ? [.. _customRouterGroupNames] : null,
@@ -409,6 +395,7 @@ public partial class MainWindow : Window
             MeasureTimeoutMs = SettingsService.MeasureTimeoutMs,
             YellowThresholdMs = SettingsService.YellowThresholdMs,
             RedThresholdMs = SettingsService.RedThresholdMs,
+            ParallelConcurrency = SettingsService.ParallelConcurrency,
             MeasureIpMode = SettingsService.MeasureIpMode,
             ShowSelectedNodesOnly = ChkShowSelectedOnly.IsChecked == true,
             ShowIpv4BadgeOnly = ChkShowIpv4Only.IsChecked == true,
@@ -428,11 +415,10 @@ public partial class MainWindow : Window
             if (RowLogPane.ActualHeight > 0) data.LogPaneHeight = RowLogPane.ActualHeight;
         }
 
-        if (ColTopSub.ActualWidth > 0 && ColTopStart.ActualWidth > 0 && ColTopTools.ActualWidth > 0)
+        if (ColTopSub.ActualWidth > 0 && ColTopStart.ActualWidth > 0)
         {
             data.TopSubWidth = ColTopSub.ActualWidth;
             data.TopStartWidth = ColTopStart.ActualWidth;
-            data.TopToolsWidth = ColTopTools.ActualWidth;
         }
 
         if (CmbTestMode.SelectedItem is ComboBoxItem { Tag: string tag })
@@ -541,6 +527,17 @@ public partial class MainWindow : Window
             await ActivateProfileAsync(_activeProfile, forceUpdate: false);
     }
 
+    private void CmbConcurrency_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_isLoadingSettings) return;
+        if (CmbConcurrency?.SelectedItem is ComboBoxItem item &&
+            int.TryParse(item.Tag?.ToString(), out int concurrency) && concurrency > 0)
+        {
+            SettingsService.ParallelConcurrency = Math.Clamp(concurrency, 1, LocalMihomoService.MaxCheckConcurrency);
+            SaveSettings();
+        }
+    }
+
     private void CmbTestMode_SelectionChanged(object sender, SelectionChangedEventArgs e) => UpdateTestModeUi();
 
     private void UpdateTestModeUi()
@@ -612,62 +609,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private void BtnBrowseMihomo_Click(object sender, RoutedEventArgs e) => BrowseExecutable("Dlg_SelectMihomo", TxtMihomoPath);
-    private void BtnBrowseYtDlp_Click(object sender, RoutedEventArgs e) => BrowseExecutable("Dlg_SelectYtDlp", TxtYtDlpPath);
-
-    private void BrowseExecutable(string titleKey, TextBox targetBox)
-    {
-        string initialDir = Path.GetFullPath(SettingsService.ToolsDir);
-        try
-        {
-            Directory.CreateDirectory(initialDir);
-        }
-        catch
-        {
-            initialDir = Path.GetFullPath(AppContext.BaseDirectory);
-        }
-
-        var dlg = new OpenFileDialog
-        {
-            Title = LocalizationService.Get(titleKey),
-            Filter = LocalizationService.Get("Dlg_ExeFilter"),
-            InitialDirectory = Directory.Exists(initialDir) ? initialDir : ""
-        };
-        if (AppDialog.ShowCommonDialogCentered(dlg, this) == true)
-        {
-            targetBox.Text = ToDisplayToolPath(dlg.FileName);
-            RefreshToolsUpdatedDisplay();
-            SaveSettings();
-        }
-    }
-
-    internal static string ToDisplayToolPath(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path)) return "";
-        string trimmed = path.Trim();
-        try
-        {
-            string baseDir = Path.GetFullPath(AppContext.BaseDirectory)
-                .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            string baseFolder = Path.GetFileName(baseDir);
-
-            if (trimmed.StartsWith($@"\{baseFolder}\", StringComparison.OrdinalIgnoreCase) ||
-                trimmed.StartsWith($"/{baseFolder}/", StringComparison.OrdinalIgnoreCase))
-            {
-                return trimmed.Replace('/', '\\');
-            }
-
-            string fullPath = Path.GetFullPath(trimmed);
-            if (fullPath.StartsWith(baseDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-            {
-                string rel = Path.GetRelativePath(baseDir, fullPath);
-                return $@"\{baseFolder}\{rel}";
-            }
-        }
-        catch { }
-        return trimmed;
-    }
-
     internal static string ResolveToolInputPath(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return "";
@@ -691,11 +632,7 @@ public partial class MainWindow : Window
 
     private async void BtnUpdateMihomo_Click(object sender, RoutedEventArgs e)
     {
-        await UpdateToolAsync(
-            toolName: "mihomo.exe",
-            targetBox: TxtMihomoPath,
-            statusDoneKey: "Status_MihomoUpdated",
-            logDoneKey: "Log_MihomoUpdated",
+        await UpdateMihomoAsync(
             beforeDownload: () => { if (_mihomo.IsRunning) _mihomo.Stop(); },
             downloader: (ct, progress) => ToolDownloadService.DownloadLatestMihomoAsync(
                 s => Dispatcher.InvokeAsync(() => LblStatus.Content = s).Task, ct, progress));
@@ -704,23 +641,7 @@ public partial class MainWindow : Window
             await ActivateProfileAsync(_activeProfile, forceUpdate: false);
     }
 
-    private async void BtnUpdateYtDlp_Click(object sender, RoutedEventArgs e)
-    {
-        await UpdateToolAsync(
-            toolName: "yt-dlp.exe",
-            targetBox: TxtYtDlpPath,
-            statusDoneKey: "Status_YtDlpUpdated",
-            logDoneKey: "Log_YtDlpUpdated",
-            beforeDownload: null,
-            downloader: (ct, progress) => ToolDownloadService.DownloadLatestYtDlpAsync(
-                s => Dispatcher.InvokeAsync(() => LblStatus.Content = s).Task, ct, progress));
-    }
-
-    private async Task UpdateToolAsync(
-        string toolName,
-        TextBox targetBox,
-        string statusDoneKey,
-        string logDoneKey,
+    private async Task UpdateMihomoAsync(
         Action? beforeDownload,
         Func<CancellationToken, Action<double, double, double>, Task<string>> downloader)
     {
@@ -733,13 +654,13 @@ public partial class MainWindow : Window
         {
             beforeDownload?.Invoke();
 
-            string downloadedPath = await DownloadToolWithLogProgressAsync(toolName, downloader, token);
-            targetBox.Text = ToDisplayToolPath(downloadedPath);
+            string downloadedPath = await DownloadToolWithLogProgressAsync("mihomo.exe", downloader, token);
+            _configuredMihomoPath = downloadedPath;
 
             SaveSettings();
             RefreshToolsUpdatedDisplay();
-            LblStatus.Content = LocalizationService.Get(statusDoneKey);
-            AppendLog(LocalizationService.Get(logDoneKey));
+            LblStatus.Content = LocalizationService.Get("Status_MihomoUpdated");
+            AppendLog(LocalizationService.Get("Log_MihomoUpdated"));
         }
         catch (OperationCanceledException)
         {
@@ -849,15 +770,11 @@ public partial class MainWindow : Window
         BtnLoadSub.IsEnabled = !busy;
         BtnUpdateSub.IsEnabled = !busy;
         BtnUpdateMihomo.IsEnabled = !busy;
-        BtnUpdateYtDlp.IsEnabled = !busy;
-        BtnBrowseMihomo.IsEnabled = !busy;
-        BtnBrowseYtDlp.IsEnabled = !busy;
         TxtSubUrl.IsEnabled = !busy;
         ListProfiles.IsEnabled = !busy;
-        TxtMihomoPath.IsEnabled = !busy;
-        TxtYtDlpPath.IsEnabled = !busy;
         TxtTargetUrl.IsEnabled = !busy;
         CmbTestMode.IsEnabled = !busy;
+        CmbConcurrency.IsEnabled = !busy;
         UpdateMeasureIpModeAvailability();
         PanelSelectButtons.IsEnabled = !busy;
         ListNodes.IsEnabled = !busy;

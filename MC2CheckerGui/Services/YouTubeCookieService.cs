@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -230,6 +231,176 @@ public static class YouTubeCookieService
     public static Task AcquireWebViewLockAsync(CancellationToken ct) => WebViewLock.WaitAsync(ct);
 
     public static void ReleaseWebViewLock() => WebViewLock.Release();
+
+    /// <summary>有効な youtube_cookies.txt の配置先を優先順に探索する。</summary>
+    public static string? FindCookiesFile()
+    {
+        string[] candidates =
+        [
+            PrimaryCookiePath,
+            Path.Combine(AppContext.BaseDirectory, "youtube_cookies.txt")
+        ];
+
+        foreach (var path in candidates)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) continue;
+            try
+            {
+                if (new FileInfo(path).Length > 0) return path;
+            }
+            catch { }
+        }
+        return null;
+    }
+
+    /// <summary>バックアップ用 youtube_cookies.txt（tools\bak\youtube_cookies.txt 等）を探索する。</summary>
+    public static string? FindCookiesBackupFile()
+    {
+        string[] candidates =
+        [
+            BackupCookiePath,
+            Path.Combine(AppContext.BaseDirectory, "bak", "youtube_cookies.txt")
+        ];
+
+        foreach (var path in candidates)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path)) continue;
+            try
+            {
+                if (new FileInfo(path).Length > 0) return path;
+            }
+            catch { }
+        }
+        return null;
+    }
+
+    /// <summary>tools\bak\youtube_cookies.txt で tools\youtube_cookies.txt を上書き復元する。</summary>
+    public static bool TryRestoreCookiesFromBackup()
+    {
+        string? backup = FindCookiesBackupFile();
+        if (backup == null) return false;
+
+        try
+        {
+            Directory.CreateDirectory(SettingsService.ToolsDir);
+            File.Copy(backup, PrimaryCookiePath, overwrite: true);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>バックアップが現在の Cookie ファイルと異なる内容を持つかどうかを判定する。</summary>
+    public static bool HasDistinctBackupCookie(string? currentCookiePath)
+    {
+        string? backup = FindCookiesBackupFile();
+        if (backup == null) return false;
+        if (string.IsNullOrEmpty(currentCookiePath) || !File.Exists(currentCookiePath)) return true;
+
+        try
+        {
+            byte[] a = File.ReadAllBytes(currentCookiePath);
+            byte[] b = File.ReadAllBytes(backup);
+            return !a.AsSpan().SequenceEqual(b);
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    /// <summary>Netscape 形式の youtube_cookies.txt を YoutubeExplode 用の Cookie リストへ読み込む。</summary>
+    public static IReadOnlyList<Cookie> LoadNetscapeCookies(string? filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            return [];
+
+        var result = new List<Cookie>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        long nowUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+        try
+        {
+            foreach (var rawLine in File.ReadLines(filePath))
+            {
+                if (string.IsNullOrWhiteSpace(rawLine)) continue;
+
+                string line = rawLine;
+                bool httpOnly = false;
+                if (line.StartsWith("#HttpOnly_", StringComparison.OrdinalIgnoreCase))
+                {
+                    httpOnly = true;
+                    line = line["#HttpOnly_".Length..];
+                }
+                else if (line.StartsWith('#'))
+                {
+                    continue;
+                }
+
+                var parts = line.Split('\t');
+                if (parts.Length < 7) continue;
+
+                string domain = parts[0].Trim();
+                string path = string.IsNullOrWhiteSpace(parts[2]) ? "/" : parts[2].Trim();
+                bool secure = string.Equals(parts[3].Trim(), "TRUE", StringComparison.OrdinalIgnoreCase);
+                string name = parts[5].Trim();
+                string value = parts[6].Trim();
+
+                if (string.IsNullOrEmpty(domain) || string.IsNullOrEmpty(name))
+                    continue;
+
+                if (long.TryParse(parts[4].Trim(), out long expUnix) && expUnix > 0 && expUnix < nowUnix)
+                    continue;
+
+                string dedupeKey = $"{domain}\t{path}\t{name}";
+                if (!seen.Add(dedupeKey))
+                    continue;
+
+                try
+                {
+                    var cookie = new Cookie(name, value, path, domain)
+                    {
+                        Secure = secure,
+                        HttpOnly = httpOnly
+                    };
+                    if (expUnix > 0)
+                        cookie.Expires = DateTimeOffset.FromUnixTimeSeconds(expUnix).UtcDateTime;
+                    result.Add(cookie);
+                }
+                catch
+                {
+                    // System.Net.Cookie の厳格な文字検証に抵触する補助 Cookie はスキップ
+                }
+            }
+        }
+        catch { }
+
+        return result;
+    }
+
+    /// <summary>Netscape 形式の cookies.txt を検証し、有効 Cookie 数とログイン Cookie の有無を返す。</summary>
+    public static (int CookieCount, bool HasLogin) InspectNetscapeCookiesFile(string? filePath)
+    {
+        var cookies = LoadNetscapeCookies(filePath);
+        if (cookies.Count == 0) return (0, false);
+
+        bool hasLogin = cookies.Any(c => !string.IsNullOrEmpty(c.Value) && LoginCookieNames.Contains(c.Name));
+        return (cookies.Count, hasLogin);
+    }
+
+    /// <summary>外部ブラウザ（Chrome 等）でエクスポートした Netscape 形式の cookies.txt を取り込んで保存する。</summary>
+    public static (bool Imported, int CookieCount, bool HasLogin) ImportNetscapeCookiesFile(string sourcePath)
+    {
+        var (count, hasLogin) = InspectNetscapeCookiesFile(sourcePath);
+        if (count == 0)
+            return (false, 0, false);
+
+        string content = File.ReadAllText(sourcePath, Encoding.UTF8);
+        WriteCookieFiles(content);
+        return (true, count, hasLogin);
+    }
 
     private static string BuildNetscapeCookiesText(IReadOnlyList<CoreWebView2Cookie> cookies, out int writtenCount)
     {

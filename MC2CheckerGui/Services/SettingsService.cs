@@ -24,6 +24,7 @@ public static class SettingsService
     public static int MeasureTimeoutMs { get; set; } = 5000;
     public static int YellowThresholdMs { get; set; } = 400;
     public static int RedThresholdMs { get; set; } = 800;
+    public static int ParallelConcurrency { get; set; } = 12;
     public static string MeasureIpMode { get; set; } = "IPV4";
 
     private static readonly UTF8Encoding Utf8NoBom = new(false);

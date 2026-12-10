@@ -78,13 +78,13 @@ public static class TelegramSetupDialog
         return win.ShowDialog() == true ? result : null;
     }
 
-    public static string? PromptText(Window owner, string title, string message)
+    public static string? PromptText(Window owner, string title, string message, bool isPassword = false)
     {
         var win = new Window
         {
             Title = title,
-            Width = 380,
-            Height = 155,
+            Width = 390,
+            Height = 165,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Owner = owner,
             ResizeMode = ResizeMode.NoResize,
@@ -95,13 +95,66 @@ public static class TelegramSetupDialog
 
         var panel = new StackPanel { Margin = new Thickness(14) };
         panel.Children.Add(new TextBlock { Text = message, Margin = new Thickness(0, 0, 0, 8), TextWrapping = TextWrapping.Wrap });
-        var tb = new TextBox { Padding = new Thickness(4, 2, 4, 2), Margin = new Thickness(0, 0, 0, 10) };
-        panel.Children.Add(tb);
-        var btn = new Button { Content = "OK", Width = 80, HorizontalAlignment = HorizontalAlignment.Right, IsDefault = true };
-        btn.Click += (_, _) => { win.DialogResult = true; win.Close(); };
-        panel.Children.Add(btn);
+
+        TextBox? tb = null;
+        PasswordBox? pb = null;
+        if (isPassword)
+        {
+            pb = new PasswordBox
+            {
+                Background = AppDialog.InputBgBrush,
+                Foreground = Brushes.White,
+                CaretBrush = Brushes.White,
+                BorderBrush = AppDialog.BorderBrushDark,
+                Padding = new Thickness(5, 3, 5, 3),
+                Margin = new Thickness(0, 0, 0, 12)
+            };
+            panel.Children.Add(pb);
+            win.Loaded += (_, _) => pb.Focus();
+        }
+        else
+        {
+            tb = new TextBox
+            {
+                Background = AppDialog.InputBgBrush,
+                Foreground = Brushes.White,
+                CaretBrush = Brushes.White,
+                BorderBrush = AppDialog.BorderBrushDark,
+                Padding = new Thickness(5, 3, 5, 3),
+                Margin = new Thickness(0, 0, 0, 12)
+            };
+            panel.Children.Add(tb);
+            win.Loaded += (_, _) => tb.Focus();
+        }
+
+        var btnPanel = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            HorizontalAlignment = HorizontalAlignment.Right
+        };
+        var btnCancel = new Button
+        {
+            Content = LocalizationService.Get("Tg_BtnCancel"),
+            Width = 85,
+            Margin = new Thickness(0, 0, 8, 0),
+            IsCancel = true
+        };
+        var btnOk = new Button
+        {
+            Content = "OK",
+            Width = 80,
+            IsDefault = true
+        };
+        btnOk.Click += (_, _) => { win.DialogResult = true; win.Close(); };
+
+        btnPanel.Children.Add(btnCancel);
+        btnPanel.Children.Add(btnOk);
+        panel.Children.Add(btnPanel);
         win.Content = panel;
-        return win.ShowDialog() == true ? tb.Text.Trim() : null;
+
+        if (win.ShowDialog() != true)
+            return null;
+
+        return isPassword ? pb!.Password : tb!.Text.Trim();
     }
 }
-

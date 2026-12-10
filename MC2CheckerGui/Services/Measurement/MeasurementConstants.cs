@@ -47,8 +47,5 @@ public static partial class MeasurementPatterns
 
     [GeneratedRegex(@"""countryCode""\s*:\s*""([A-Z]{2,3})""")]
     public static partial Regex GeminiCountryRegex2();
-
-    [GeneratedRegex(@"at\s+(?<speed>[0-9.]+)\s*(?<unit>[KMG]i?B)/s", RegexOptions.IgnoreCase)]
-    public static partial Regex YtDlpSpeedRegex();
 }
 

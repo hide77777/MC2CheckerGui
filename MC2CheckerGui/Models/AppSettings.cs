@@ -6,7 +6,7 @@ namespace MC2CheckerGui.Models;
 /// <summary>Telegram API 接続設定。</summary>
 public sealed record TelegramConfig(string ApiId, string ApiHash, string Phone);
 
-/// <summary>外部ツール（mihomo / yt-dlp）のローカルバージョン情報。</summary>
+/// <summary>外部ツール（mihomo）のローカルバージョン情報。</summary>
 public sealed class ToolMetadata
 {
     public string? Version { get; set; }
@@ -17,7 +17,6 @@ public sealed class ToolMetadata
 public sealed class ToolsMetadataStore
 {
     public ToolMetadata? Mihomo { get; set; }
-    public ToolMetadata? YtDlp { get; set; }
 }
 
 /// <summary>プロキシノード切替 API 用の軽量リクエストボディ。</summary>
@@ -30,7 +29,6 @@ public sealed class AppSettings
     public string? ActiveProfileId { get; set; }
     public List<string>? SubUrlHistory { get; set; } // 旧バージョン設定の移行読込用
     public string? MihomoPath { get; set; }
-    public string? YtDlpPath { get; set; }
     public string? RouterApiUrl { get; set; }
     public string? RouterSecret { get; set; }
     public List<string>? RouterGroupNames { get; set; }
@@ -46,7 +44,6 @@ public sealed class AppSettings
     public double RightPaneWidth { get; set; }
     public double TopSubWidth { get; set; }
     public double TopStartWidth { get; set; }
-    public double TopToolsWidth { get; set; }
     public double MiddlePaneHeight { get; set; }
     public double BottomPaneHeight { get; set; }
     public double LogPaneHeight { get; set; }
@@ -63,6 +60,7 @@ public sealed class AppSettings
     public int MeasureTimeoutMs { get; set; } = 5000;
     public int YellowThresholdMs { get; set; } = 400;
     public int RedThresholdMs { get; set; } = 800;
+    public int ParallelConcurrency { get; set; } = 12;
     public string MeasureIpMode { get; set; } = "IPV4";
     public bool ShowSelectedNodesOnly { get; set; }
     public bool ShowIpv4BadgeOnly { get; set; }

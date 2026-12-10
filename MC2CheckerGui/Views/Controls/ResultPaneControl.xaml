@@ -9,42 +9,78 @@
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- 絞込・除外バー -->
-        <Grid Grid.Row="0" Margin="0,0,0,4">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*" MinWidth="60" MaxWidth="160"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="8"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*" MinWidth="60" MaxWidth="160"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
+        <!-- 絞込・除外・数値フィルタバー -->
+        <WrapPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,2">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,4">
+                <TextBlock Text="{DynamicResource Label_Filter}" VerticalAlignment="Center" Margin="0,0,5,0" Foreground="#CCCCCC"/>
+                <TextBox x:Name="TxtFilter" Width="120" Height="24" Padding="5,2" Margin="0,0,3,0"
+                         VerticalContentAlignment="Center"
+                         TextChanged="TxtFilter_TextChanged"
+                         KeyDown="TxtFilter_KeyDown"
+                         LostKeyboardFocus="TxtFilter_LostKeyboardFocus"
+                         ToolTip="{DynamicResource Tip_ResultFilter}"/>
+                <Button x:Name="BtnClearFilter" Content="×" Click="BtnClearFilter_Click" Height="24" Padding="7,0"
+                        ToolTip="{DynamicResource Tip_ClearFilter}"/>
+            </StackPanel>
 
-            <TextBlock Grid.Column="0" Text="{DynamicResource Label_Filter}" VerticalAlignment="Center" Margin="0,0,5,0" Foreground="#CCCCCC"/>
-            <TextBox x:Name="TxtFilter" Grid.Column="1" Padding="5,2" Margin="0,0,3,0"
-                     VerticalContentAlignment="Center"
-                     TextChanged="TxtFilter_TextChanged"
-                     KeyDown="TxtFilter_KeyDown"
-                     LostKeyboardFocus="TxtFilter_LostKeyboardFocus"
-                     ToolTip="{DynamicResource Tip_ResultFilter}"/>
-            <Button x:Name="BtnClearFilter" Grid.Column="2" Content="×" Click="BtnClearFilter_Click" Padding="7,2"
-                    ToolTip="{DynamicResource Tip_ClearFilter}"/>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,4">
+                <TextBlock Text="{DynamicResource Label_Exclude}" VerticalAlignment="Center" Margin="0,0,5,0" Foreground="#CCCCCC"/>
+                <TextBox x:Name="TxtExclude" Width="120" Height="24" Padding="5,2" Margin="0,0,3,0"
+                         VerticalContentAlignment="Center"
+                         TextChanged="TxtFilter_TextChanged"
+                         KeyDown="TxtFilter_KeyDown"
+                         LostKeyboardFocus="TxtFilter_LostKeyboardFocus"
+                         ToolTip="{DynamicResource Tip_ResultExclude}"/>
+                <Button x:Name="BtnClearExclude" Content="×" Click="BtnClearExclude_Click" Height="24" Padding="7,0"
+                        ToolTip="{DynamicResource Tip_ClearExclude}"/>
+            </StackPanel>
 
-            <TextBlock Grid.Column="4" Text="{DynamicResource Label_Exclude}" VerticalAlignment="Center" Margin="0,0,5,0" Foreground="#CCCCCC"/>
-            <TextBox x:Name="TxtExclude" Grid.Column="5" Padding="5,2" Margin="0,0,3,0"
-                     VerticalContentAlignment="Center"
-                     TextChanged="TxtFilter_TextChanged"
-                     KeyDown="TxtFilter_KeyDown"
-                     LostKeyboardFocus="TxtFilter_LostKeyboardFocus"
-                     ToolTip="{DynamicResource Tip_ResultExclude}"/>
-            <Button x:Name="BtnClearExclude" Grid.Column="6" Content="×" Click="BtnClearExclude_Click" Padding="7,2"
-                    ToolTip="{DynamicResource Tip_ClearExclude}"/>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,4">
+                <TextBlock Text="{DynamicResource Label_MetricMin}" VerticalAlignment="Center" Margin="0,0,5,0" Foreground="#CCCCCC"/>
+                <ComboBox x:Name="CmbSpeedFilter" Width="88" Height="24" Padding="6,1" Margin="0,0,4,0"
+                          VerticalContentAlignment="Center" SelectedIndex="0"
+                          SelectionChanged="CmbMetricFilter_SelectionChanged"
+                          ToolTip="{DynamicResource Tip_MetricFilter}">
+                    <ComboBoxItem Content="{DynamicResource FilterMetric_AvgSpeed}" Tag="AVG_SPEED"/>
+                    <ComboBoxItem Content="{DynamicResource FilterMetric_PeakSpeed}" Tag="PEAK_SPEED"/>
+                </ComboBox>
+                <TextBox x:Name="TxtSpeedMin" Width="52" Height="24" Padding="5,2" Margin="0,0,4,0"
+                         VerticalContentAlignment="Center"
+                         PreviewTextInput="TxtMetricThreshold_PreviewTextInput"
+                         TextChanged="TxtFilter_TextChanged"
+                         KeyDown="TxtFilter_KeyDown"
+                         LostKeyboardFocus="TxtFilter_LostKeyboardFocus"
+                         ToolTip="{DynamicResource Tip_MetricThreshold}"/>
+                <TextBlock Text="MB/s" VerticalAlignment="Center" Margin="0,0,4,0"
+                           Foreground="#B8B8B8" FontSize="11"/>
+                <Button x:Name="BtnClearSpeedFilter" Content="×" Click="BtnClearSpeedFilter_Click" Height="24" Padding="7,0"
+                        ToolTip="{DynamicResource Tip_ClearMetricFilter}"/>
+            </StackPanel>
 
-            <TextBlock x:Name="LblFilterCount" Grid.Column="7" Text="" VerticalAlignment="Center" Margin="8,0,0,0" Foreground="#9CDCFE"/>
-        </Grid>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,4">
+                <TextBlock Text="{DynamicResource Label_MetricMax}" VerticalAlignment="Center" Margin="0,0,5,0" Foreground="#CCCCCC"/>
+                <ComboBox x:Name="CmbLatencyFilter" Width="114" Height="24" Padding="6,1" Margin="0,0,4,0"
+                          VerticalContentAlignment="Center" SelectedIndex="0"
+                          SelectionChanged="CmbMetricFilter_SelectionChanged"
+                          ToolTip="{DynamicResource Tip_MetricFilter}">
+                    <ComboBoxItem Content="{DynamicResource FilterMetric_Ipv4Latency}" Tag="IPV4_LATENCY"/>
+                    <ComboBoxItem Content="{DynamicResource FilterMetric_Ipv6Latency}" Tag="IPV6_LATENCY"/>
+                </ComboBox>
+                <TextBox x:Name="TxtLatencyMax" Width="52" Height="24" Padding="5,2" Margin="0,0,4,0"
+                         VerticalContentAlignment="Center"
+                         PreviewTextInput="TxtMetricThreshold_PreviewTextInput"
+                         TextChanged="TxtFilter_TextChanged"
+                         KeyDown="TxtFilter_KeyDown"
+                         LostKeyboardFocus="TxtFilter_LostKeyboardFocus"
+                         ToolTip="{DynamicResource Tip_MetricThresholdMax}"/>
+                <TextBlock Text="ms" VerticalAlignment="Center" Margin="0,0,4,0"
+                           Foreground="#B8B8B8" FontSize="11"/>
+                <Button x:Name="BtnClearLatencyFilter" Content="×" Click="BtnClearLatencyFilter_Click" Height="24" Padding="7,0"
+                        ToolTip="{DynamicResource Tip_ClearMetricFilter}"/>
+            </StackPanel>
+
+            <TextBlock x:Name="LblFilterCount" Text="" VerticalAlignment="Center" Margin="2,0,0,4" Foreground="#9CDCFE"/>
+        </WrapPanel>
 
         <!-- タブバー -->
         <Border Grid.Row="1" Background="#1B1B1D" BorderBrush="{StaticResource BorderBrushDark}"
@@ -220,7 +256,7 @@
                                     ElementStyle="{StaticResource GridCellCenterTextStyle}"/>
                 <DataGridTextColumn Header="{DynamicResource Col_Peak}" Binding="{Binding PeakSpeed, StringFormat='{}{0:F2} MB/s', TargetNullValue='-'}" Width="Auto"
                                     ElementStyle="{StaticResource GridCellCenterTextStyle}"/>
-                <DataGridTextColumn Header="{DynamicResource Col_Received}" Binding="{Binding TotalMb, StringFormat='{}{0:F1} MB', TargetNullValue='-'}" Width="Auto"
+                <DataGridTextColumn Header="{DynamicResource Col_Received}" Binding="{Binding TotalMbDisplay}" SortMemberPath="TotalMb" Width="Auto"
                                     ElementStyle="{StaticResource GridCellCenterTextStyle}"/>
                 <DataGridTextColumn x:Name="ColIpv4" Header="{DynamicResource Col_IPv4}" Binding="{Binding Ipv4}" Width="Auto"
                                     ElementStyle="{StaticResource GridCellCenterTextStyle}"/>

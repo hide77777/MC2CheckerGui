@@ -2,7 +2,9 @@ using MC2CheckerGui.Helpers;
 using MC2CheckerGui.Services;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
+using Microsoft.Win32;
 using System;
+using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -29,18 +31,6 @@ public static class YouTubeCookieDialog
         CancellationToken ct,
         Action<string>? onLog = null)
     {
-        if (!YouTubeCookieService.IsWebView2RuntimeAvailable())
-        {
-            await owner.Dispatcher.InvokeAsync(() =>
-                AppDialog.Show(
-                    owner,
-                    LocalizationService.Get("YtCookie_NoRuntime"),
-                    LocalizationService.Get("Title_Error"),
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning));
-            return false;
-        }
-
         var confirm = await owner.Dispatcher.InvokeAsync(() =>
             AppDialog.Show(
                 owner,
@@ -68,9 +58,9 @@ public static class YouTubeCookieDialog
         var win = new Window
         {
             Title = LocalizationService.Get("YtCookie_WinTitle"),
-            Width = 980,
+            Width = 1020,
             Height = 720,
-            MinWidth = 720,
+            MinWidth = 780,
             MinHeight = 520,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Owner = owner,
@@ -133,15 +123,33 @@ public static class YouTubeCookieDialog
         footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         footerGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
+        var leftBtns = new WrapPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
         var btnSignIn = new Button
         {
             Content = LocalizationService.Get("YtCookie_BtnSignIn"),
-            Padding = new Thickness(12, 5, 12, 5),
-            HorizontalAlignment = HorizontalAlignment.Left,
+            Padding = new Thickness(10, 5, 10, 5),
+            Margin = new Thickness(0, 0, 6, 0),
             IsEnabled = false
         };
-        Grid.SetColumn(btnSignIn, 0);
-        footerGrid.Children.Add(btnSignIn);
+        var btnOpenBrowser = new Button
+        {
+            Content = LocalizationService.Get("YtCookie_BtnOpenBrowser"),
+            ToolTip = LocalizationService.Get("YtCookie_TipOpenBrowser"),
+            Padding = new Thickness(10, 5, 10, 5),
+            Margin = new Thickness(0, 0, 6, 0)
+        };
+        var btnImportFile = new Button
+        {
+            Content = LocalizationService.Get("YtCookie_BtnImportFile"),
+            ToolTip = LocalizationService.Get("YtCookie_TipImportFile"),
+            Padding = new Thickness(10, 5, 10, 5),
+            Margin = new Thickness(0, 0, 8, 0)
+        };
+        leftBtns.Children.Add(btnSignIn);
+        leftBtns.Children.Add(btnOpenBrowser);
+        leftBtns.Children.Add(btnImportFile);
+        Grid.SetColumn(leftBtns, 0);
+        footerGrid.Children.Add(leftBtns);
 
         var rightBtns = new StackPanel { Orientation = Orientation.Horizontal };
         var btnCancel = new Button
@@ -211,6 +219,80 @@ public static class YouTubeCookieDialog
                 webView.CoreWebView2.Navigate(YouTubeCookieService.YouTubeSignInUrl);
         };
 
+        btnOpenBrowser.Click += (_, _) =>
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(YouTubeCookieService.YouTubeHomeUrl) { UseShellExecute = true });
+                lblStatus.Text = LocalizationService.Get("YtCookie_StatusBrowserOpened");
+                lblStatus.Foreground = StatusPendingBrush;
+                onLog?.Invoke("[Cookie] 既定ブラウザで YouTube を開きました");
+            }
+            catch (Exception ex)
+            {
+                AppDialog.Show(win, ex.Message, LocalizationService.Get("Title_Error"), MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        };
+
+        btnImportFile.Click += (_, _) =>
+        {
+            var dlg = new OpenFileDialog
+            {
+                Title = LocalizationService.Get("YtCookie_ImportDlgTitle"),
+                Filter = LocalizationService.Get("YtCookie_ImportFilter")
+            };
+            if (AppDialog.ShowCommonDialogCentered(dlg, win) != true)
+                return;
+
+            try
+            {
+                var (count, hasLogin) = YouTubeCookieService.InspectNetscapeCookiesFile(dlg.FileName);
+                if (count == 0)
+                {
+                    AppDialog.Show(
+                        win,
+                        LocalizationService.Get("YtCookie_ImportInvalid"),
+                        LocalizationService.Get("Title_Warning"),
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Warning);
+                    return;
+                }
+
+                if (!hasLogin)
+                {
+                    var ans = AppDialog.Show(
+                        win,
+                        LocalizationService.Get("YtCookie_NotLoggedInConfirm"),
+                        LocalizationService.Get("Title_Info"),
+                        MessageBoxButton.YesNo,
+                        MessageBoxImage.Warning);
+                    if (ans != MessageBoxResult.Yes)
+                        return;
+                }
+
+                var imported = YouTubeCookieService.ImportNetscapeCookiesFile(dlg.FileName);
+                if (!imported.Imported)
+                {
+                    AppDialog.Show(
+                        win,
+                        LocalizationService.Get("YtCookie_ImportInvalid"),
+                        LocalizationService.Get("Title_Error"),
+                        MessageBoxButton.OK,
+                        MessageBoxImage.Error);
+                    return;
+                }
+
+                savedSuccessfully = true;
+                onLog?.Invoke($"[Cookie] cookies.txt をインポートして保存しました ({imported.CookieCount} 件)");
+                win.DialogResult = true;
+                win.Close();
+            }
+            catch (Exception ex)
+            {
+                AppDialog.Show(win, ex.Message, LocalizationService.Get("Title_Error"), MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        };
+
         btnSave.Click += async (_, _) =>
         {
             if (isSaving || webView.CoreWebView2 == null) return;
@@ -270,6 +352,13 @@ public static class YouTubeCookieDialog
 
         win.Loaded += async (_, _) =>
         {
+            if (!YouTubeCookieService.IsWebView2RuntimeAvailable())
+            {
+                lblStatus.Text = LocalizationService.Get("YtCookie_NoRuntime");
+                lblStatus.Foreground = StatusErrorBrush;
+                return;
+            }
+
             try
             {
                 var env = await YouTubeCookieService.CreateEnvironmentAsync(localProxyPort);

@@ -31,7 +31,8 @@ public sealed partial class LocalMihomoService : IDisposable
 {
     public const int LocalApiPort = 19090;
     public const int LocalProxyPort = 17890;
-    public const int RegionCheckConcurrency = 12;
+    public const int MaxCheckConcurrency = 48;
+    public const int DefaultCheckConcurrency = 12;
     public const string TestGroupName = "TEST_GROUP";
 
     private const double ConnectTimeoutSeconds = 3.0;
@@ -325,7 +326,7 @@ public sealed partial class LocalMihomoService : IDisposable
         sb.AppendLine($"external-controller: 127.0.0.1:{LocalApiPort}");
         sb.AppendLine($"secret: \"{secret}\"");
         sb.AppendLine("listeners:");
-        for (int w = 0; w < RegionCheckConcurrency; w++)
+        for (int w = 0; w < MaxCheckConcurrency; w++)
         {
             sb.AppendLine($"  - name: in_{w}");
             sb.AppendLine("    type: mixed");
@@ -343,7 +344,7 @@ public sealed partial class LocalMihomoService : IDisposable
         sb.AppendLine("    type: select");
         sb.AppendLine("    use:");
         sb.AppendLine("      - sub");
-        for (int w = 0; w < RegionCheckConcurrency; w++)
+        for (int w = 0; w < MaxCheckConcurrency; w++)
         {
             sb.AppendLine($"  - name: \"{TestGroupName}_{w}\"");
             sb.AppendLine("    type: select");
@@ -351,7 +352,7 @@ public sealed partial class LocalMihomoService : IDisposable
             sb.AppendLine("      - sub");
         }
         sb.AppendLine("rules:");
-        for (int w = 0; w < RegionCheckConcurrency; w++)
+        for (int w = 0; w < MaxCheckConcurrency; w++)
             sb.AppendLine($"  - IN-NAME,in_{w},{TestGroupName}_{w}");
         sb.AppendLine($"  - MATCH,{TestGroupName}");
         return sb.ToString();

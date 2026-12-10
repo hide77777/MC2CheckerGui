@@ -1,3 +1,4 @@
+using MC2CheckerGui.Helpers;
 using MC2CheckerGui.Models;
 using MC2CheckerGui.Services;
 using MC2CheckerGui.Views.Dialogs;
@@ -9,12 +10,19 @@ using System.Net;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace MC2CheckerGui.Views;
 
-/// <summary>ルーター側 MC2 プロキシグループの取得・追加・削除・ノード切替操作。</summary>
+/// <summary>ルーター側 MC2 プロキシグループの取得・追加・削除・ドラッグ並び替え・ノード切替操作。</summary>
 public partial class MainWindow
 {
+    private RouterProxyGroupItem? _draggingRouterGroup;
+    private Point _routerDragStartPoint;
+    private double _routerDragOffsetY;
+    private bool _isDraggingRouterGroup;
+    private bool _routerOrderChangedDuringDrag;
+    private FrameworkElement? _draggingRouterContainer;
     private async void BtnRefreshRouterGroups_Click(object sender, RoutedEventArgs e)
         => await LoadRouterProxyGroupsAsync();
 
@@ -79,6 +87,171 @@ public partial class MainWindow
         _customRouterGroupNames = [.. _routerGroups.Select(g => g.GroupName)];
         LblRouterGroupStatus.Text = LocalizationService.Format("Status_RouterFetched", _routerGroups.Count);
         SaveSettings();
+    }
+
+    private void RouterGroupHandle_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_isLoadingRouterGroups) return;
+        if (sender is not FrameworkElement { DataContext: RouterProxyGroupItem item }) return;
+
+        // クリックした瞬間に掴むカーソルへ切り替え、ボタン解放まで確実に捕捉する
+        Mouse.OverrideCursor = HandCursorHelper.GrabbingCursor;
+        RouterGroupListHost.CaptureMouse();
+
+        if (_routerGroups.Count <= 1) return;
+
+        _draggingRouterGroup = item;
+        _routerDragStartPoint = e.GetPosition(RouterGroupListHost);
+        _isDraggingRouterGroup = false;
+        _routerOrderChangedDuringDrag = false;
+
+        if (ListRouterGroups.ItemContainerGenerator.ContainerFromItem(item) is FrameworkElement container)
+            _routerDragOffsetY = e.GetPosition(container).Y;
+        else
+            _routerDragOffsetY = 14;
+    }
+
+    private void RouterGroupListHost_PreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_draggingRouterGroup == null) return;
+        if (e.LeftButton != MouseButtonState.Pressed)
+        {
+            FinishRouterGroupDrag();
+            return;
+        }
+
+        Point posInHost = e.GetPosition(RouterGroupListHost);
+        if (!_isDraggingRouterGroup)
+        {
+            double dy = Math.Abs(posInHost.Y - _routerDragStartPoint.Y);
+            double dx = Math.Abs(posInHost.X - _routerDragStartPoint.X);
+            if (dy < SystemParameters.MinimumVerticalDragDistance &&
+                dx < SystemParameters.MinimumHorizontalDragDistance)
+                return;
+
+            _isDraggingRouterGroup = true;
+            if (!RouterGroupListHost.IsMouseCaptured)
+                RouterGroupListHost.CaptureMouse();
+            Mouse.OverrideCursor = HandCursorHelper.GrabbingCursor;
+
+            double ghostWidth = Math.Max(140, RouterGroupsScrollViewer.ViewportWidth);
+            RouterGroupDragGhost.Width = ghostWidth;
+            string displayName = _draggingRouterGroup.HasDisplayIcon
+                ? $"{_draggingRouterGroup.DisplayIcon} {_draggingRouterGroup.DisplayTitle}"
+                : _draggingRouterGroup.DisplayTitle;
+            RouterGroupDragGhostText.Text = string.IsNullOrEmpty(_draggingRouterGroup.CurrentNode)
+                ? displayName
+                : $"{displayName}   —   {_draggingRouterGroup.CurrentNode}";
+            RouterGroupDragGhost.Visibility = Visibility.Visible;
+            HighlightDraggingRouterContainer();
+        }
+
+        double maxTop = Math.Max(0, RouterGroupListHost.ActualHeight - Math.Max(28, RouterGroupDragGhost.ActualHeight));
+        Canvas.SetLeft(RouterGroupDragGhost, 0);
+        Canvas.SetTop(RouterGroupDragGhost, Math.Clamp(posInHost.Y - _routerDragOffsetY, 0, maxTop));
+
+        // 上下端付近での自動スクロール
+        if (posInHost.Y < 24)
+            RouterGroupsScrollViewer.ScrollToVerticalOffset(Math.Max(0, RouterGroupsScrollViewer.VerticalOffset - 12));
+        else if (posInHost.Y > RouterGroupListHost.ActualHeight - 24)
+            RouterGroupsScrollViewer.ScrollToVerticalOffset(RouterGroupsScrollViewer.VerticalOffset + 12);
+
+        Point posInList = e.GetPosition(ListRouterGroups);
+        int oldIdx = _routerGroups.IndexOf(_draggingRouterGroup);
+        if (oldIdx < 0) return;
+
+        int targetIdx = -1;
+        // 上方向ドラッグ時は先頭側から最初に中央線を越えた位置へ、下方向時は末尾側から探索して一発で追従させる
+        for (int i = 0; i < oldIdx; i++)
+        {
+            if (ListRouterGroups.ItemContainerGenerator.ContainerFromIndex(i) is not FrameworkElement container)
+                continue;
+            Point topLeft = container.TranslatePoint(new Point(0, 0), ListRouterGroups);
+            if (posInList.Y < topLeft.Y + container.ActualHeight / 2.0)
+            {
+                targetIdx = i;
+                break;
+            }
+        }
+
+        if (targetIdx < 0)
+        {
+            for (int i = _routerGroups.Count - 1; i > oldIdx; i--)
+            {
+                if (ListRouterGroups.ItemContainerGenerator.ContainerFromIndex(i) is not FrameworkElement container)
+                    continue;
+                Point topLeft = container.TranslatePoint(new Point(0, 0), ListRouterGroups);
+                if (posInList.Y > topLeft.Y + container.ActualHeight / 2.0)
+                {
+                    targetIdx = i;
+                    break;
+                }
+            }
+        }
+
+        if (targetIdx >= 0 && targetIdx != oldIdx)
+        {
+            _isLoadingRouterGroups = true;
+            try
+            {
+                _routerGroups.Move(oldIdx, targetIdx);
+            }
+            finally
+            {
+                _isLoadingRouterGroups = false;
+            }
+
+            _routerOrderChangedDuringDrag = true;
+            HighlightDraggingRouterContainer();
+        }
+    }
+
+    private void RouterGroupListHost_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+        => FinishRouterGroupDrag();
+
+    private void RouterGroupListHost_LostMouseCapture(object sender, MouseEventArgs e)
+        => FinishRouterGroupDrag();
+
+    private void HighlightDraggingRouterContainer()
+    {
+        if (_draggingRouterContainer != null)
+            _draggingRouterContainer.Opacity = 1.0;
+
+        _draggingRouterContainer = _draggingRouterGroup != null
+            ? ListRouterGroups.ItemContainerGenerator.ContainerFromItem(_draggingRouterGroup) as FrameworkElement
+            : null;
+
+        if (_draggingRouterContainer != null)
+            _draggingRouterContainer.Opacity = 0.28;
+    }
+
+    private void FinishRouterGroupDrag()
+    {
+        bool wasDragging = _isDraggingRouterGroup;
+        bool orderChanged = _routerOrderChangedDuringDrag;
+
+        _isDraggingRouterGroup = false;
+        _routerOrderChangedDuringDrag = false;
+        _draggingRouterGroup = null;
+
+        if (RouterGroupListHost.IsMouseCaptured)
+            RouterGroupListHost.ReleaseMouseCapture();
+
+        if (ReferenceEquals(Mouse.OverrideCursor, HandCursorHelper.GrabbingCursor))
+            Mouse.OverrideCursor = null;
+
+        RouterGroupDragGhost.Visibility = Visibility.Collapsed;
+        if (_draggingRouterContainer != null)
+        {
+            _draggingRouterContainer.Opacity = 1.0;
+            _draggingRouterContainer = null;
+        }
+
+        if (wasDragging && orderChanged)
+        {
+            _customRouterGroupNames = [.. _routerGroups.Select(g => g.GroupName)];
+            SaveSettings();
+        }
     }
 
     private async Task LoadRouterProxyGroupsAsync()
