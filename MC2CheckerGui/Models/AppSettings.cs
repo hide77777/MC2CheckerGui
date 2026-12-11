@@ -65,5 +65,7 @@ public sealed class AppSettings
     public bool ShowSelectedNodesOnly { get; set; }
     public bool ShowIpv4BadgeOnly { get; set; }
     public bool ShowIpv6BadgeOnly { get; set; }
+
+    public List<string>? ConnectionVisibleColumns { get; set; }
 }
 

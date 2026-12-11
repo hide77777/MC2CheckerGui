@@ -91,6 +91,7 @@ public partial class MainWindow : Window
         _nodesView.Filter = FilterNodeItem;
 
         InitializeResultTabs();
+        InitializeConnectionsTab();
 
         RefreshDataGridHeaders();
         RefreshDefaultTabTitles();
@@ -109,6 +110,7 @@ public partial class MainWindow : Window
         Closing += (_, _) =>
         {
             _profileTimeTimer.Stop();
+            StopConnectionsTimer();
             SaveSettings();
             SaveTabsSession();
         };
@@ -154,6 +156,7 @@ public partial class MainWindow : Window
         UpdateSelectedCount();
         LeftResultPane.UpdateFilterCount();
         RightResultPane.UpdateFilterCount();
+        RefreshConnectionsLocalization();
         SaveSettings();
     }
 
@@ -354,6 +357,9 @@ public partial class MainWindow : Window
             ChkShowSelectedOnly.IsChecked = data.ShowSelectedNodesOnly;
             ChkShowIpv4Only.IsChecked = data.ShowIpv4BadgeOnly;
             ChkShowIpv6Only.IsChecked = data.ShowIpv6BadgeOnly;
+            _connectionColumnKeys = data.ConnectionVisibleColumns is { Count: > 0 }
+                ? [.. data.ConnectionVisibleColumns]
+                : [.. Dialogs.ConnectionColumnsDialog.DefaultEnabledKeys];
 
             LeftResultPane.ApplySavedColumnWidths(data.ResultColumnWidths);
             LeftResultPane.UpdateIpColumnsVisibility();
@@ -399,7 +405,8 @@ public partial class MainWindow : Window
             MeasureIpMode = SettingsService.MeasureIpMode,
             ShowSelectedNodesOnly = ChkShowSelectedOnly.IsChecked == true,
             ShowIpv4BadgeOnly = ChkShowIpv4Only.IsChecked == true,
-            ShowIpv6BadgeOnly = ChkShowIpv6Only.IsChecked == true
+            ShowIpv6BadgeOnly = ChkShowIpv6Only.IsChecked == true,
+            ConnectionVisibleColumns = [.. _connectionColumnKeys]
         };
 
         if (ColNodeSelect.ActualWidth > 0 && ColRouterGroups.ActualWidth > 0)

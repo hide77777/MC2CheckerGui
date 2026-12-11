@@ -11,6 +11,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using static System.Net.WebRequestMethods;
 
 namespace MC2CheckerGui.Services;
 
@@ -355,6 +356,40 @@ public static class RouterApiService
             .Where(n => n.Contains(rawNode, StringComparison.OrdinalIgnoreCase))
             .OrderBy(n => n.Length)
             .FirstOrDefault() ?? rawNode;
+    }
+
+    /// <summary>GET /connections で現在の接続一覧・累計転送量・メモリ使用量を取得する。</summary>
+    public static async Task<ConnectionsResponse?> GetConnectionsAsync(
+        string baseUrl, string secret, CancellationToken ct = default)
+    {
+        string url = $"{baseUrl.Trim().TrimEnd('/')}/connections";
+        using var req = CreateRequest(HttpMethod.Get, url, secret.Trim());
+        using var resp = await SharedClient.Value.SendAsync(req, ct).ConfigureAwait(false);
+        resp.EnsureSuccessStatusCode();
+
+        await using var stream = await resp.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+        return await JsonSerializer.DeserializeAsync(
+            stream, AppJsonContext.Default.ConnectionsResponse, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>DELETE /connections/{id} で指定した単一接続を切断する。</summary>
+    public static async Task CloseConnectionAsync(
+        string baseUrl, string secret, string connectionId, CancellationToken ct = default)
+    {
+        string url = $"{baseUrl.Trim().TrimEnd('/')}/connections/{Uri.EscapeDataString(connectionId)}";
+        using var req = CreateRequest(HttpMethod.Delete, url, secret.Trim());
+        using var resp = await SharedClient.Value.SendAsync(req, ct).ConfigureAwait(false);
+        resp.EnsureSuccessStatusCode();
+    }
+
+    /// <summary>DELETE /connections で全アクティブ接続を一括切断する。</summary>
+    public static async Task CloseAllConnectionsAsync(
+        string baseUrl, string secret, CancellationToken ct = default)
+    {
+        string url = $"{baseUrl.Trim().TrimEnd('/')}/connections";
+        using var req = CreateRequest(HttpMethod.Delete, url, secret.Trim());
+        using var resp = await SharedClient.Value.SendAsync(req, ct).ConfigureAwait(false);
+        resp.EnsureSuccessStatusCode();
     }
 }
 

@@ -11,655 +11,881 @@
 
     <Grid Margin="14">
         <Grid.RowDefinitions>
-            <RowDefinition x:Name="RowMiddlePane" Height="1.75*" MinHeight="285"/>
-            <RowDefinition Height="6"/>
-            <RowDefinition x:Name="RowBottomPane" Height="1.45*" MinHeight="145"/>
-            <RowDefinition Height="6"/>
-            <RowDefinition x:Name="RowLogPane" Height="0.65*" MinHeight="70"/>
+            <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- 上段〜中段：左（上: プロファイル / スピードテスト、下: ノード一覧）＆ 右（MC2 ノードグループ） -->
-        <Grid Grid.Row="0">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition x:Name="ColNodeSelect" Width="1.55*" MinWidth="500" MaxWidth="1400"/>
-                <ColumnDefinition Width="8"/>
-                <ColumnDefinition x:Name="ColRouterGroups" Width="*" MinWidth="320" MaxWidth="1200"/>
-            </Grid.ColumnDefinitions>
-
-            <!-- 左側ペイン（上部: プロファイル＆スピードテスト / 下部: ノード一覧） -->
-            <Grid Grid.Column="0">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                </Grid.RowDefinitions>
-
-                <!-- 左上：プロファイル / スピードテスト -->
-                <Grid Grid.Row="0" Margin="0,0,0,8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition x:Name="ColTopSub" Width="1.25*" MinWidth="240"/>
-                        <ColumnDefinition Width="8"/>
-                        <ColumnDefinition x:Name="ColTopStart" Width="*" MinWidth="240"/>
-                    </Grid.ColumnDefinitions>
-
-                    <GridSplitter Grid.Column="1" Style="{StaticResource VerticalGridSplitterStyle}"/>
-
-                    <!-- 1. プロファイル -->
-                    <GroupBox Grid.Column="0" Header="{DynamicResource Group_Subscribe}" Padding="8">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="6"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Label_Profile}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                    <TextBox x:Name="TxtSubUrl" Grid.Row="0" Grid.Column="1"
-                             Height="26" Padding="6,0" VerticalContentAlignment="Center" Margin="0,0,6,0"/>
-                    <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal">
-                        <Button x:Name="BtnLoadSub" Content="{DynamicResource Btn_Import}" Click="BtnLoadSub_Click"
-                                Style="{StaticResource PrimaryButtonStyle}" Height="26" Padding="10,0" Margin="0,0,5,0"/>
-                        <Button x:Name="BtnUpdateSub" Content="{DynamicResource Btn_Update}" Click="BtnUpdateSub_Click"
-                                Height="26" Padding="10,0"/>
-                    </StackPanel>
-
-                    <ScrollViewer Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3"
-                                  HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
-                                  MinHeight="68" MaxHeight="76" VerticalAlignment="Center">
-                        <ItemsControl x:Name="ListProfiles">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <StackPanel Orientation="Horizontal"/>
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Width="205" Margin="0,0,8,2" Padding="10,6,10,5" CornerRadius="6"
-                                            BorderThickness="1" Cursor="Hand"
-                                            MouseLeftButtonUp="ProfileCard_MouseLeftButtonUp">
-                                        <Border.ContextMenu>
-                                            <ContextMenu Style="{StaticResource DarkContextMenuStyle}">
-                                                <MenuItem Header="{DynamicResource Menu_Update}" Style="{StaticResource DarkMenuItemStyle}" Click="ProfileCardUpdate_Click" CommandParameter="{Binding}"/>
-                                                <MenuItem Header="{DynamicResource Menu_Delete}" Style="{StaticResource DarkMenuItemStyle}" Click="ProfileCardDelete_Click" CommandParameter="{Binding}"/>
-                                            </ContextMenu>
-                                        </Border.ContextMenu>
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Setter Property="Background" Value="#252526"/>
-                                                <Setter Property="BorderBrush" Value="#3F3F46"/>
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                                        <Setter Property="Background" Value="#1E2B3A"/>
-                                                        <Setter Property="BorderBrush" Value="#2196F3"/>
-                                                        <Setter Property="BorderThickness" Value="2,1,1,1"/>
-                                                    </DataTrigger>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter Property="BorderBrush" Value="#3794FF"/>
-                                                    </Trigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-
-                                        <Grid>
-                                            <Grid.RowDefinitions>
-                                                <RowDefinition Height="Auto"/>
-                                                <RowDefinition Height="6"/>
-                                                <RowDefinition Height="Auto"/>
-                                                <RowDefinition Height="4"/>
-                                                <RowDefinition Height="3"/>
-                                            </Grid.RowDefinitions>
-
-                                            <Grid Grid.Row="0">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="{Binding Name}" FontWeight="Bold" FontSize="13"
-                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,4,0">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Setter Property="Foreground" Value="#F0F0F0"/>
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                                                    <Setter Property="Foreground" Value="#3794FF"/>
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
-
-                                                <TextBlock Grid.Column="1" Text="{Binding LastUpdatedText}" FontSize="10"
-                                                           Foreground="#8E8E93" VerticalAlignment="Center" Margin="0,0,4,0"/>
-
-                                                <Button Grid.Column="2" Width="22" Height="22" Padding="0"
-                                                        Background="Transparent" BorderThickness="0" Cursor="Hand"
-                                                        Click="ProfileCardUpdate_Click" CommandParameter="{Binding}"
-                                                        ToolTip="{DynamicResource Btn_Update}">
-                                                    <Path x:Name="SpinIcon"
-                                                          Data="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"
-                                                          Stretch="Uniform" Width="13" Height="13" Fill="#CCCCCC"
-                                                          RenderTransformOrigin="0.5,0.5">
-                                                        <Path.RenderTransform>
-                                                            <RotateTransform x:Name="SpinTransform" Angle="0"/>
-                                                        </Path.RenderTransform>
-                                                    </Path>
-                                                </Button>
-                                            </Grid>
-
-                                            <Grid Grid.Row="2">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Grid.Column="0" Text="{Binding TrafficText}" FontSize="11" Foreground="#B8B8B8"/>
-                                                <TextBlock Grid.Column="1" Text="{Binding ExpireText}" FontSize="11" Foreground="#B8B8B8"/>
-                                            </Grid>
-
-                                            <ProgressBar Grid.Row="4" Minimum="0" Maximum="100" Value="{Binding UsagePercent, Mode=OneWay}"
-                                                         Height="3" BorderThickness="0" Background="#38383E" Foreground="#2196F3"/>
-                                        </Grid>
-                                    </Border>
-                                    <DataTemplate.Triggers>
-                                        <DataTrigger Binding="{Binding IsUpdating}" Value="True">
-                                            <Setter TargetName="SpinIcon" Property="Fill" Value="#3794FF"/>
-                                            <DataTrigger.EnterActions>
-                                                <BeginStoryboard x:Name="SpinStoryboard">
-                                                    <Storyboard RepeatBehavior="Forever">
-                                                        <DoubleAnimation Storyboard.TargetName="SpinTransform"
-                                                                         Storyboard.TargetProperty="Angle"
-                                                                         From="0" To="360" Duration="0:0:0.9"/>
-                                                    </Storyboard>
-                                                </BeginStoryboard>
-                                            </DataTrigger.EnterActions>
-                                            <DataTrigger.ExitActions>
-                                                <StopStoryboard BeginStoryboardName="SpinStoryboard"/>
-                                            </DataTrigger.ExitActions>
-                                        </DataTrigger>
-                                    </DataTemplate.Triggers>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
-                </Grid>
-            </GroupBox>
-
-            <!-- 2. 測定実行 -->
-            <GroupBox Grid.Column="2" Header="{DynamicResource Group_Start}" Padding="8">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="6"/>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="8"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
-
-                    <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Label_TestMode}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <ComboBox x:Name="CmbTestMode" MaxDropDownHeight="600"
-                              ScrollViewer.VerticalScrollBarVisibility="Auto"
-                              Grid.Row="0" Grid.Column="1" SelectedIndex="0"
-                              MinHeight="28" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                              VerticalContentAlignment="Center"
-                              SelectionChanged="CmbTestMode_SelectionChanged">
-                        <ComboBoxItem Content="{DynamicResource Mode_Ping204}" Tag="PING_204"/>
-                        <ComboBoxItem Content="{DynamicResource Mode_GoogleSpeed}" Tag="GOOGLE_SPEED"/>
-                        <ComboBoxItem Content="{DynamicResource Mode_YtRegion}" Tag="YT_REGION"/>
-                        <ComboBoxItem Content="{DynamicResource Mode_YtBoth}" Tag="YT_SPEED"/>
-                        <ComboBoxItem Content="{DynamicResource Mode_Gemini}" Tag="GEMINI"/>
-                        <ComboBoxItem Content="{DynamicResource Mode_Antigravity}" Tag="ANTIGRAVITY"/>
-                        <ComboBoxItem Content="{DynamicResource Mode_GitHub}" Tag="GITHUB"/>
-                        <ComboBoxItem Content="{DynamicResource Mode_Twitter}" Tag="TWITTER"/>
-                        <ComboBoxItem Content="{DynamicResource Mode_Telegram}" Tag="TELEGRAM"/>
-                        <ComboBoxItem Content="{DynamicResource Mode_Cloudflare}" Tag="CLOUDFLARE"/>
-                        <ComboBoxItem Content="{DynamicResource Mode_CustomUrl}" Tag="CUSTOM_URL"/>
-                    </ComboBox>
-
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource Label_TestUrl}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <TextBox x:Name="TxtTargetUrl" Grid.Row="2" Grid.Column="1"
-                             MinHeight="28" Padding="4,0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                             VerticalContentAlignment="Center"
-                             KeyDown="TxtTargetUrl_KeyDown"/>
-
-                    <Grid Grid.Row="4" Grid.Column="1">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="1.4*"/>
-                            <ColumnDefinition Width="8"/>
-                            <ColumnDefinition Width="*"/>
-                        </Grid.ColumnDefinitions>
-                        <Button x:Name="BtnStart" Grid.Column="0" Content="{DynamicResource Btn_Start}" Click="BtnStart_Click"
-                                Style="{StaticResource StartActionButtonStyle}" Height="32" Padding="18,0" IsEnabled="False"/>
-                        <Button x:Name="BtnCancel" Grid.Column="2" Content="{DynamicResource Btn_Stop}" Click="BtnCancel_Click"
-                                Style="{StaticResource StopActionButtonStyle}" Height="32" Padding="14,0" IsEnabled="False"/>
-                    </Grid>
-                </Grid>
-            </GroupBox>
-                </Grid>
-
-                <!-- 左下：対象ノード選択 -->
-                <GroupBox Grid.Row="1" Header="{DynamicResource Group_NodeList}" Padding="8">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-
-                    <Grid Grid.Row="0" Margin="0,0,0,6">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="12"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <TextBlock Grid.Column="0" Text="{DynamicResource Label_Filter}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <TextBox x:Name="TxtNodeFilter" Grid.Column="1" VerticalContentAlignment="Center" Margin="0,0,4,0" TextChanged="TxtNodeFilter_TextChanged"/>
-                        <Button x:Name="BtnClearNodeFilter" Grid.Column="2" Content="×" Click="BtnClearNodeFilter_Click" Padding="7,2"/>
-
-                        <TextBlock Grid.Column="4" Text="{DynamicResource Label_Exclude}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <TextBox x:Name="TxtNodeExclude" Grid.Column="5" VerticalContentAlignment="Center" Margin="0,0,4,0" TextChanged="TxtNodeFilter_TextChanged"/>
-                        <Button x:Name="BtnClearNodeExclude" Grid.Column="6" Content="×" Click="BtnClearNodeExclude_Click" Padding="7,2"/>
-                    </Grid>
-
-                    <WrapPanel x:Name="PanelSelectButtons" Grid.Row="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
-                        <Button Content="{DynamicResource Btn_All}" Click="BtnSelectAll_Click" Padding="8,3" Margin="0,0,4,4"/>
-                        <Button Content="{DynamicResource Btn_None}" Click="BtnDeselectAll_Click" Padding="8,3" Margin="0,0,8,4"/>
-                        <Button Content="HK" Tag="HK" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,4,4"/>
-                        <Button Content="JP" Tag="JP" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,4,4"/>
-                        <Button Content="TW" Tag="TW" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,4,4"/>
-                        <Button Content="SG" Tag="SG" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,4,4"/>
-                        <Button Content="KR" Tag="KR" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,4,4"/>
-                        <Button Content="US" Tag="US" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,4,4"/>
-                        <Button Content="SEA" Tag="SEA" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,4,4"/>
-                        <Button Content="OTHER" Tag="OTHER" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,10,4"/>
-                        <Button Content="×2" Tag="X2" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,10,4"/>
-                        <Button Content="IPv6" Tag="IPV6" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,10,4"/>
-                        <TextBlock x:Name="LblSelectedCount" Text="{DynamicResource Label_SelectedCountInit}" VerticalAlignment="Center" FontWeight="Bold" Margin="0,0,10,4"/>
-                        <CheckBox x:Name="ChkShowSelectedOnly" Content="{DynamicResource Chk_ShowSelectedOnly}"
-                                  VerticalAlignment="Center" Margin="0,0,10,4" Cursor="Hand"
-                                  Checked="NodeFilterCheckBox_Changed" Unchecked="NodeFilterCheckBox_Changed"/>
-                        <CheckBox x:Name="ChkShowIpv4Only" Content="IPv4"
-                                  VerticalAlignment="Center" Margin="0,0,10,4" Cursor="Hand"
-                                  Checked="NodeFilterCheckBox_Changed" Unchecked="NodeFilterCheckBox_Changed"/>
-                        <CheckBox x:Name="ChkShowIpv6Only" Content="IPv6"
-                                  VerticalAlignment="Center" Margin="0,0,0,4" Cursor="Hand"
-                                  Checked="NodeFilterCheckBox_Changed" Unchecked="NodeFilterCheckBox_Changed"/>
-                    </WrapPanel>
-
-                    <ListBox Grid.Row="2" x:Name="ListNodes"
-                             ScrollViewer.VerticalScrollBarVisibility="Auto"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                        <ListBox.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <WrapPanel IsItemsHost="True" Orientation="Horizontal"/>
-                            </ItemsPanelTemplate>
-                        </ListBox.ItemsPanel>
-                        <ListBox.ItemContainerStyle>
-                            <Style TargetType="ListBoxItem">
-                                <Setter Property="Padding" Value="0"/>
-                                <Setter Property="Margin" Value="3"/>
-                                <Setter Property="Focusable" Value="False"/>
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="ListBoxItem">
-                                            <ContentPresenter/>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
-                            </Style>
-                        </ListBox.ItemContainerStyle>
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
-                                <Border Width="235" Padding="7,5" CornerRadius="3" BorderThickness="1" ToolTip="{Binding Name}">
-                                    <Border.Style>
-                                        <Style TargetType="Border">
-                                            <Setter Property="Background" Value="#252526"/>
-                                            <Setter Property="BorderBrush" Value="#3F3F46"/>
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                                                    <Setter Property="Background" Value="#1C3347"/>
-                                                    <Setter Property="BorderBrush" Value="#0E639C"/>
-                                                </DataTrigger>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter Property="BorderBrush" Value="#1177BB"/>
-                                                </Trigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Border.Style>
-                                    <CheckBox IsChecked="{Binding IsSelected}"
-                                              HorizontalAlignment="Stretch"
-                                              HorizontalContentAlignment="Stretch"
-                                              VerticalContentAlignment="Center"
-                                              Cursor="Hand">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*"/>
-                                                <ColumnDefinition Width="Auto"/>
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="{Binding Name}"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       VerticalAlignment="Center" Margin="2,0,6,0"/>
-                                            <Border Grid.Column="1" CornerRadius="3" Padding="4,1" Margin="2,0,0,0"
-                                                    VerticalAlignment="Center" Background="#1E3A5F"
-                                                    BorderBrush="#4FC3F7" BorderThickness="1"
-                                                    Visibility="{Binding HasIpv6, Converter={StaticResource BoolToVis}}">
-                                                <TextBlock Text="IPv6" FontSize="10" FontWeight="SemiBold" Foreground="#81D4FA"/>
-                                            </Border>
-                                        </Grid>
-                                    </CheckBox>
-                                </Border>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                </Grid>
-                </GroupBox>
-            </Grid>
-
-            <GridSplitter Grid.Column="1" Style="{StaticResource VerticalGridSplitterStyle}"/>
-
-            <!-- 右側：MC2 現在のノードグループ（ツール欄廃止により最上段まで拡張） -->
-            <GroupBox Grid.Column="2" Header="{DynamicResource Group_RouterGroups}" Padding="8">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
-
-                    <Grid Grid.Row="0" Margin="0,0,0,6">
+        <!-- トップレベルタブ（ResultPaneControl と同一の Chrome 風タブデザイン） -->
+        <TabControl x:Name="MainTopTabControl" Grid.Row="0" Margin="0,0,0,6"
+                    SelectionChanged="MainTopTabControl_SelectionChanged"
+                    Background="Transparent" BorderThickness="0" Padding="0">
+            <TabControl.Template>
+                <ControlTemplate TargetType="TabControl">
+                    <Grid KeyboardNavigation.TabNavigation="Local">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <!-- タブバー領域（ResultPaneControl と同色 #1B1B1D・上枠線付き） -->
+                        <Border Grid.Row="0" Background="#1B1B1D" BorderBrush="{StaticResource BorderBrushDark}"
+                                BorderThickness="1,1,1,0" Padding="4,4,4,0">
+                            <TabPanel IsItemsHost="True" Background="Transparent"
+                                      KeyboardNavigation.TabIndex="1"/>
+                        </Border>
+                        <!-- コンテンツ領域（外枠線付きでタブと一体化） -->
+                        <Border Grid.Row="1" Background="#1E1E1E" BorderBrush="{StaticResource BorderBrushDark}"
+                                BorderThickness="1">
+                            <ContentPresenter x:Name="PART_SelectedContentHost"
+                                              ContentSource="SelectedContent"
+                                              Margin="{TemplateBinding Padding}"/>
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </TabControl.Template>
+            <TabControl.ItemContainerStyle>
+                <Style TargetType="TabItem">
+                    <Setter Property="Padding" Value="0"/>
+                    <Setter Property="Margin" Value="0,0,3,0"/>
+                    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="TabItem">
+                                <Border x:Name="TabBorder"
+                                        Background="#262629" BorderBrush="#3A3A40"
+                                        BorderThickness="1,1,1,0" CornerRadius="6,6,0,0"
+                                        MinWidth="125" Height="30" Cursor="Hand">
+                                    <Grid>
+                                        <Border x:Name="ActiveTopBar" Height="2" VerticalAlignment="Top"
+                                                CornerRadius="6,6,0,0" Background="Transparent"/>
+                                        <ContentPresenter ContentSource="Header"
+                                                          Margin="14,2,14,0"
+                                                          HorizontalAlignment="Center"
+                                                          VerticalAlignment="Center">
+                                            <ContentPresenter.Resources>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="FontSize" Value="12"/>
+                                                    <Setter Property="Foreground" Value="#EAEAEA"/>
+                                                </Style>
+                                            </ContentPresenter.Resources>
+                                        </ContentPresenter>
+                                    </Grid>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="TabBorder" Property="Background" Value="#313136"/>
+                                    </Trigger>
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter TargetName="TabBorder" Property="Background" Value="#333337"/>
+                                        <Setter TargetName="TabBorder" Property="BorderBrush" Value="#55555C"/>
+                                        <Setter TargetName="ActiveTopBar" Property="Background" Value="#2196F3"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </TabControl.ItemContainerStyle>
+
+            <!-- タブ1: スピードテスト -->
+            <TabItem Header="{DynamicResource Tab_SpeedTest}">
+                <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition x:Name="RowMiddlePane" Height="1.75*" MinHeight="285"/>
+                        <RowDefinition Height="6"/>
+                        <RowDefinition x:Name="RowBottomPane" Height="1.45*" MinHeight="145"/>
+                        <RowDefinition Height="6"/>
+                        <RowDefinition x:Name="RowLogPane" Height="0.65*" MinHeight="70"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- 上段〜中段：左（上: プロファイル / スピードテスト、下: ノード一覧）＆ 右（MC2 ノードグループ） -->
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition x:Name="ColNodeSelect" Width="1.55*" MinWidth="500" MaxWidth="1400"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition x:Name="ColRouterGroups" Width="*" MinWidth="320" MaxWidth="1200"/>
+                        </Grid.ColumnDefinitions>
+
+                        <!-- 左側ペイン（上部: プロファイル＆スピードテスト / 下部: ノード一覧） -->
+                        <Grid Grid.Column="0">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- 左上：プロファイル / スピードテスト -->
+                            <Grid Grid.Row="0" Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition x:Name="ColTopSub" Width="1.25*" MinWidth="240"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition x:Name="ColTopStart" Width="*" MinWidth="240"/>
+                                </Grid.ColumnDefinitions>
+
+                                <GridSplitter Grid.Column="1" Style="{StaticResource VerticalGridSplitterStyle}"/>
+
+                                <!-- 1. プロファイル -->
+                                <GroupBox Grid.Column="0" Header="{DynamicResource Group_Subscribe}" Padding="8">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto"/>
+                                            <RowDefinition Height="6"/>
+                                            <RowDefinition Height="*"/>
+                                        </Grid.RowDefinitions>
+
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Label_Profile}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <TextBox x:Name="TxtSubUrl" Grid.Row="0" Grid.Column="1"
+                                                 Height="26" Padding="6,0" VerticalContentAlignment="Center" Margin="0,0,6,0"/>
+                                        <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal">
+                                            <Button x:Name="BtnLoadSub" Content="{DynamicResource Btn_Import}" Click="BtnLoadSub_Click"
+                                                    Style="{StaticResource PrimaryButtonStyle}" Height="26" Padding="10,0" Margin="0,0,5,0"/>
+                                            <Button x:Name="BtnUpdateSub" Content="{DynamicResource Btn_Update}" Click="BtnUpdateSub_Click"
+                                                    Height="26" Padding="10,0"/>
+                                        </StackPanel>
+
+                                        <ScrollViewer Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3"
+                                                      HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"
+                                                      MinHeight="68" MaxHeight="76" VerticalAlignment="Center">
+                                            <ItemsControl x:Name="ListProfiles">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <StackPanel Orientation="Horizontal"/>
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Border Width="205" Margin="0,0,8,2" Padding="10,6,10,5" CornerRadius="6"
+                                                                BorderThickness="1" Cursor="Hand"
+                                                                MouseLeftButtonUp="ProfileCard_MouseLeftButtonUp">
+                                                            <Border.ContextMenu>
+                                                                <ContextMenu Style="{StaticResource DarkContextMenuStyle}">
+                                                                    <MenuItem Header="{DynamicResource Menu_Update}" Style="{StaticResource DarkMenuItemStyle}" Click="ProfileCardUpdate_Click" CommandParameter="{Binding}"/>
+                                                                    <MenuItem Header="{DynamicResource Menu_Delete}" Style="{StaticResource DarkMenuItemStyle}" Click="ProfileCardDelete_Click" CommandParameter="{Binding}"/>
+                                                                </ContextMenu>
+                                                            </Border.ContextMenu>
+                                                            <Border.Style>
+                                                                <Style TargetType="Border">
+                                                                    <Setter Property="Background" Value="#252526"/>
+                                                                    <Setter Property="BorderBrush" Value="#3F3F46"/>
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                            <Setter Property="Background" Value="#1E2B3A"/>
+                                                                            <Setter Property="BorderBrush" Value="#2196F3"/>
+                                                                            <Setter Property="BorderThickness" Value="2,1,1,1"/>
+                                                                        </DataTrigger>
+                                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                                            <Setter Property="BorderBrush" Value="#3794FF"/>
+                                                                        </Trigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </Border.Style>
+
+                                                            <Grid>
+                                                                <Grid.RowDefinitions>
+                                                                    <RowDefinition Height="Auto"/>
+                                                                    <RowDefinition Height="6"/>
+                                                                    <RowDefinition Height="Auto"/>
+                                                                    <RowDefinition Height="4"/>
+                                                                    <RowDefinition Height="3"/>
+                                                                </Grid.RowDefinitions>
+
+                                                                <Grid Grid.Row="0">
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="*"/>
+                                                                        <ColumnDefinition Width="Auto"/>
+                                                                        <ColumnDefinition Width="Auto"/>
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <TextBlock Grid.Column="0" Text="{Binding Name}" FontWeight="Bold" FontSize="13"
+                                                                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,4,0">
+                                                                        <TextBlock.Style>
+                                                                            <Style TargetType="TextBlock">
+                                                                                <Setter Property="Foreground" Value="#F0F0F0"/>
+                                                                                <Style.Triggers>
+                                                                                    <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                                        <Setter Property="Foreground" Value="#3794FF"/>
+                                                                                    </DataTrigger>
+                                                                                </Style.Triggers>
+                                                                            </Style>
+                                                                        </TextBlock.Style>
+                                                                    </TextBlock>
+
+                                                                    <TextBlock Grid.Column="1" Text="{Binding LastUpdatedText}" FontSize="10"
+                                                                               Foreground="#8E8E93" VerticalAlignment="Center" Margin="0,0,4,0"/>
+
+                                                                    <Button Grid.Column="2" Width="22" Height="22" Padding="0"
+                                                                            Background="Transparent" BorderThickness="0" Cursor="Hand"
+                                                                            Click="ProfileCardUpdate_Click" CommandParameter="{Binding}"
+                                                                            ToolTip="{DynamicResource Btn_Update}">
+                                                                        <Path x:Name="SpinIcon"
+                                                                              Data="M17.65,6.35C16.2,4.9 14.21,4 12,4A8,8 0 0,0 4,12A8,8 0 0,0 12,20C15.73,20 18.84,17.45 19.73,14H17.65C16.83,16.33 14.61,18 12,18A6,6 0 0,1 6,12A6,6 0 0,1 12,6C13.66,6 15.14,6.69 16.22,7.78L13,11H20V4L17.65,6.35Z"
+                                                                              Stretch="Uniform" Width="13" Height="13" Fill="#CCCCCC"
+                                                                              RenderTransformOrigin="0.5,0.5">
+                                                                            <Path.RenderTransform>
+                                                                                <RotateTransform x:Name="SpinTransform" Angle="0"/>
+                                                                            </Path.RenderTransform>
+                                                                        </Path>
+                                                                    </Button>
+                                                                </Grid>
+
+                                                                <Grid Grid.Row="2">
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="*"/>
+                                                                        <ColumnDefinition Width="Auto"/>
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <TextBlock Grid.Column="0" Text="{Binding TrafficText}" FontSize="11" Foreground="#B8B8B8"/>
+                                                                    <TextBlock Grid.Column="1" Text="{Binding ExpireText}" FontSize="11" Foreground="#B8B8B8"/>
+                                                                </Grid>
+
+                                                                <ProgressBar Grid.Row="4" Minimum="0" Maximum="100" Value="{Binding UsagePercent, Mode=OneWay}"
+                                                                             Height="3" BorderThickness="0" Background="#38383E" Foreground="#2196F3"/>
+                                                            </Grid>
+                                                        </Border>
+                                                        <DataTemplate.Triggers>
+                                                            <DataTrigger Binding="{Binding IsUpdating}" Value="True">
+                                                                <Setter TargetName="SpinIcon" Property="Fill" Value="#3794FF"/>
+                                                                <DataTrigger.EnterActions>
+                                                                    <BeginStoryboard x:Name="SpinStoryboard">
+                                                                        <Storyboard RepeatBehavior="Forever">
+                                                                            <DoubleAnimation Storyboard.TargetName="SpinTransform"
+                                                                                             Storyboard.TargetProperty="Angle"
+                                                                                             From="0" To="360" Duration="0:0:0.9"/>
+                                                                        </Storyboard>
+                                                                    </BeginStoryboard>
+                                                                </DataTrigger.EnterActions>
+                                                                <DataTrigger.ExitActions>
+                                                                    <StopStoryboard BeginStoryboardName="SpinStoryboard"/>
+                                                                </DataTrigger.ExitActions>
+                                                            </DataTrigger>
+                                                        </DataTemplate.Triggers>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </Grid>
+                                </GroupBox>
+
+                                <!-- 2. 測定実行 -->
+                                <GroupBox Grid.Column="2" Header="{DynamicResource Group_Start}" Padding="8">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="6"/>
+                                            <RowDefinition Height="*"/>
+                                            <RowDefinition Height="8"/>
+                                            <RowDefinition Height="Auto"/>
+                                        </Grid.RowDefinitions>
+
+                                        <TextBlock Grid.Row="0" Grid.Column="0" Text="{DynamicResource Label_TestMode}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <ComboBox x:Name="CmbTestMode" MaxDropDownHeight="600"
+                                                  ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                                  Grid.Row="0" Grid.Column="1" SelectedIndex="0"
+                                                  MinHeight="28" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                                  VerticalContentAlignment="Center"
+                                                  SelectionChanged="CmbTestMode_SelectionChanged">
+                                            <ComboBoxItem Content="{DynamicResource Mode_Ping204}" Tag="PING_204"/>
+                                            <ComboBoxItem Content="{DynamicResource Mode_GoogleSpeed}" Tag="GOOGLE_SPEED"/>
+                                            <ComboBoxItem Content="{DynamicResource Mode_YtRegion}" Tag="YT_REGION"/>
+                                            <ComboBoxItem Content="{DynamicResource Mode_YtBoth}" Tag="YT_SPEED"/>
+                                            <ComboBoxItem Content="{DynamicResource Mode_Gemini}" Tag="GEMINI"/>
+                                            <ComboBoxItem Content="{DynamicResource Mode_Antigravity}" Tag="ANTIGRAVITY"/>
+                                            <ComboBoxItem Content="{DynamicResource Mode_GitHub}" Tag="GITHUB"/>
+                                            <ComboBoxItem Content="{DynamicResource Mode_Twitter}" Tag="TWITTER"/>
+                                            <ComboBoxItem Content="{DynamicResource Mode_Telegram}" Tag="TELEGRAM"/>
+                                            <ComboBoxItem Content="{DynamicResource Mode_Cloudflare}" Tag="CLOUDFLARE"/>
+                                            <ComboBoxItem Content="{DynamicResource Mode_CustomUrl}" Tag="CUSTOM_URL"/>
+                                        </ComboBox>
+
+                                        <TextBlock Grid.Row="2" Grid.Column="0" Text="{DynamicResource Label_TestUrl}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                        <TextBox x:Name="TxtTargetUrl" Grid.Row="2" Grid.Column="1"
+                                                 MinHeight="28" Padding="4,0" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                                 VerticalContentAlignment="Center"
+                                                 KeyDown="TxtTargetUrl_KeyDown"/>
+
+                                        <Grid Grid.Row="4" Grid.Column="1">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="1.4*"/>
+                                                <ColumnDefinition Width="8"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Button x:Name="BtnStart" Grid.Column="0" Content="{DynamicResource Btn_Start}" Click="BtnStart_Click"
+                                                    Style="{StaticResource StartActionButtonStyle}" Height="32" Padding="18,0" IsEnabled="False"/>
+                                            <Button x:Name="BtnCancel" Grid.Column="2" Content="{DynamicResource Btn_Stop}" Click="BtnCancel_Click"
+                                                    Style="{StaticResource StopActionButtonStyle}" Height="32" Padding="14,0" IsEnabled="False"/>
+                                        </Grid>
+                                    </Grid>
+                                </GroupBox>
+                            </Grid>
+
+                            <!-- 左下：対象ノード選択 -->
+                            <GroupBox Grid.Row="1" Header="{DynamicResource Group_NodeList}" Padding="8">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="*"/>
+                                    </Grid.RowDefinitions>
+
+                                    <Grid Grid.Row="0" Margin="0,0,0,6">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="12"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBlock Grid.Column="0" Text="{DynamicResource Label_Filter}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <TextBox x:Name="TxtNodeFilter" Grid.Column="1" VerticalContentAlignment="Center" Margin="0,0,4,0" TextChanged="TxtNodeFilter_TextChanged"/>
+                                        <Button x:Name="BtnClearNodeFilter" Grid.Column="2" Content="×" Click="BtnClearNodeFilter_Click" Padding="7,2"/>
+
+                                        <TextBlock Grid.Column="4" Text="{DynamicResource Label_Exclude}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                        <TextBox x:Name="TxtNodeExclude" Grid.Column="5" VerticalContentAlignment="Center" Margin="0,0,4,0" TextChanged="TxtNodeFilter_TextChanged"/>
+                                        <Button x:Name="BtnClearNodeExclude" Grid.Column="6" Content="×" Click="BtnClearNodeExclude_Click" Padding="7,2"/>
+                                    </Grid>
+
+                                    <WrapPanel x:Name="PanelSelectButtons" Grid.Row="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,8">
+                                        <Button Content="{DynamicResource Btn_All}" Click="BtnSelectAll_Click" Padding="8,3" Margin="0,0,4,4"/>
+                                        <Button Content="{DynamicResource Btn_None}" Click="BtnDeselectAll_Click" Padding="8,3" Margin="0,0,8,4"/>
+                                        <Button Content="HK" Tag="HK" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,4,4"/>
+                                        <Button Content="JP" Tag="JP" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,4,4"/>
+                                        <Button Content="TW" Tag="TW" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,4,4"/>
+                                        <Button Content="SG" Tag="SG" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,4,4"/>
+                                        <Button Content="KR" Tag="KR" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,4,4"/>
+                                        <Button Content="US" Tag="US" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,4,4"/>
+                                        <Button Content="SEA" Tag="SEA" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,4,4"/>
+                                        <Button Content="OTHER" Tag="OTHER" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,10,4"/>
+                                        <Button Content="×2" Tag="X2" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,10,4"/>
+                                        <Button Content="IPv6" Tag="IPV6" Click="BtnSelectRegion_Click" Padding="7,3" Margin="0,0,10,4"/>
+                                        <TextBlock x:Name="LblSelectedCount" Text="{DynamicResource Label_SelectedCountInit}" VerticalAlignment="Center" FontWeight="Bold" Margin="0,0,10,4"/>
+                                        <CheckBox x:Name="ChkShowSelectedOnly" Content="{DynamicResource Chk_ShowSelectedOnly}"
+                                                  VerticalAlignment="Center" Margin="0,0,10,4" Cursor="Hand"
+                                                  Checked="NodeFilterCheckBox_Changed" Unchecked="NodeFilterCheckBox_Changed"/>
+                                        <CheckBox x:Name="ChkShowIpv4Only" Content="IPv4"
+                                                  VerticalAlignment="Center" Margin="0,0,10,4" Cursor="Hand"
+                                                  Checked="NodeFilterCheckBox_Changed" Unchecked="NodeFilterCheckBox_Changed"/>
+                                        <CheckBox x:Name="ChkShowIpv6Only" Content="IPv6"
+                                                  VerticalAlignment="Center" Margin="0,0,0,4" Cursor="Hand"
+                                                  Checked="NodeFilterCheckBox_Changed" Unchecked="NodeFilterCheckBox_Changed"/>
+                                    </WrapPanel>
+
+                                    <ListBox Grid.Row="2" x:Name="ListNodes"
+                                             ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                        <ListBox.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel IsItemsHost="True" Orientation="Horizontal"/>
+                                            </ItemsPanelTemplate>
+                                        </ListBox.ItemsPanel>
+                                        <ListBox.ItemContainerStyle>
+                                            <Style TargetType="ListBoxItem">
+                                                <Setter Property="Padding" Value="0"/>
+                                                <Setter Property="Margin" Value="3"/>
+                                                <Setter Property="Focusable" Value="False"/>
+                                                <Setter Property="Template">
+                                                    <Setter.Value>
+                                                        <ControlTemplate TargetType="ListBoxItem">
+                                                            <ContentPresenter/>
+                                                        </ControlTemplate>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Style>
+                                        </ListBox.ItemContainerStyle>
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Width="235" Padding="7,5" CornerRadius="3" BorderThickness="1" ToolTip="{Binding Name}">
+                                                    <Border.Style>
+                                                        <Style TargetType="Border">
+                                                            <Setter Property="Background" Value="#252526"/>
+                                                            <Setter Property="BorderBrush" Value="#3F3F46"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                                    <Setter Property="Background" Value="#1C3347"/>
+                                                                    <Setter Property="BorderBrush" Value="#0E639C"/>
+                                                                </DataTrigger>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter Property="BorderBrush" Value="#1177BB"/>
+                                                                </Trigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Border.Style>
+                                                    <CheckBox IsChecked="{Binding IsSelected}"
+                                                              HorizontalAlignment="Stretch"
+                                                              HorizontalContentAlignment="Stretch"
+                                                              VerticalContentAlignment="Center"
+                                                              Cursor="Hand">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Grid.Column="0" Text="{Binding Name}"
+                                                                       TextTrimming="CharacterEllipsis"
+                                                                       VerticalAlignment="Center" Margin="2,0,6,0"/>
+                                                            <Border Grid.Column="1" CornerRadius="3" Padding="4,1" Margin="2,0,0,0"
+                                                                    VerticalAlignment="Center" Background="#1E3A5F"
+                                                                    BorderBrush="#4FC3F7" BorderThickness="1"
+                                                                    Visibility="{Binding HasIpv6, Converter={StaticResource BoolToVis}}">
+                                                                <TextBlock Text="IPv6" FontSize="10" FontWeight="SemiBold" Foreground="#81D4FA"/>
+                                                            </Border>
+                                                        </Grid>
+                                                    </CheckBox>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                    </ListBox>
+                                </Grid>
+                            </GroupBox>
+                        </Grid>
+
+                        <GridSplitter Grid.Column="1" Style="{StaticResource VerticalGridSplitterStyle}"/>
+
+                        <!-- 右側：MC2 現在のノードグループ -->
+                        <GroupBox Grid.Column="2" Header="{DynamicResource Group_RouterGroups}" Padding="8">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+
+                                <Grid Grid.Row="0" Margin="0,0,0,6">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto"/>
+                                        <RowDefinition Height="Auto"/>
+                                    </Grid.RowDefinitions>
+
+                                    <WrapPanel Grid.Row="0" Orientation="Horizontal">
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,4">
+                                            <Button x:Name="BtnRefreshRouterGroups" Content="{DynamicResource Btn_Update}" Padding="10,4" Click="BtnRefreshRouterGroups_Click"/>
+                                            <Button x:Name="BtnAddRouterGroup" Content="{DynamicResource Btn_Add}" Padding="10,4" Margin="5,0,0,0"
+                                                    Click="BtnAddRouterGroup_Click" ToolTip="{DynamicResource Tip_AddRouterGroup}"/>
+                                        </StackPanel>
+
+                                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,4">
+                                                <TextBlock Text="{DynamicResource Label_RouterApi}" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="#CCCCCC"/>
+                                                <TextBox x:Name="TxtRouterApiUrl" Text="http://192.168.50.1:9990"
+                                                         Width="190" Height="25" Padding="5,2"
+                                                         VerticalContentAlignment="Center" ToolTip="{DynamicResource Tip_RouterApiUrl}"/>
+                                            </StackPanel>
+
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
+                                                <TextBlock Text="{DynamicResource Label_Secret}" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="#CCCCCC"/>
+                                                <TextBox x:Name="TxtRouterSecret" Text=""
+                                                         MinWidth="60" MaxWidth="260" Height="25" Padding="5,2"
+                                                         HorizontalAlignment="Left"
+                                                         VerticalContentAlignment="Center" ToolTip="{DynamicResource Tip_RouterSecret}"/>
+                                            </StackPanel>
+                                        </WrapPanel>
+                                    </WrapPanel>
+
+                                    <TextBlock x:Name="LblRouterGroupStatus" Grid.Row="1"
+                                               Text="{DynamicResource Label_RouterStatusInit}"
+                                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
+                                               Margin="1,1,0,0" FontSize="11" Foreground="#A0A0A0"
+                                               TextTrimming="CharacterEllipsis"/>
+                                </Grid>
+
+                                <Grid x:Name="RouterGroupListHost" Grid.Row="1"
+                                      PreviewMouseMove="RouterGroupListHost_PreviewMouseMove"
+                                      PreviewMouseLeftButtonUp="RouterGroupListHost_PreviewMouseLeftButtonUp"
+                                      LostMouseCapture="RouterGroupListHost_LostMouseCapture">
+                                    <ScrollViewer x:Name="RouterGroupsScrollViewer" VerticalScrollBarVisibility="Auto">
+                                        <ItemsControl x:Name="ListRouterGroups">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <UniformGrid Columns="1" VerticalAlignment="Top"/>
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Margin="0,0,0,5" Padding="6,4" Background="#252526" BorderBrush="#3E3E42" BorderThickness="1" CornerRadius="4">
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="105"/>
+                                                                <ColumnDefinition Width="*"/>
+                                                                <ColumnDefinition Width="Auto"/>
+                                                            </Grid.ColumnDefinitions>
+                                                            <Border Grid.Column="0" Background="Transparent" Cursor="{x:Static helpers:HandCursorHelper.GrabCursor}" Margin="0,0,6,0"
+                                                                    ToolTip="{Binding GroupName}"
+                                                                    PreviewMouseLeftButtonDown="RouterGroupHandle_PreviewMouseLeftButtonDown">
+                                                                <Grid VerticalAlignment="Center">
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="Auto"/>
+                                                                        <ColumnDefinition Width="*"/>
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <TextBlock Grid.Column="0" Text="{Binding DisplayIcon}"
+                                                                               Width="20" TextAlignment="Center" Margin="0,0,4,0"
+                                                                               VerticalAlignment="Center"
+                                                                               Visibility="{Binding HasDisplayIcon, Converter={StaticResource BoolToVis}}"/>
+                                                                    <TextBlock Grid.Column="1" Text="{Binding DisplayTitle}"
+                                                                               FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                                                </Grid>
+                                                            </Border>
+                                                            <ComboBox Grid.Column="1"
+                                                                      ItemsSource="{Binding AllNodes}"
+                                                                      SelectedItem="{Binding CurrentNode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                                      IsEnabled="{Binding IsSelectable}"
+                                                                      SelectionChanged="CmbRouterGroupNode_SelectionChanged"
+                                                                      ToolTip="{Binding CurrentNode}"
+                                                                      VerticalContentAlignment="Center" Padding="6,2"/>
+                                                            <Button Grid.Column="2" Content="{DynamicResource Btn_Delete}"
+                                                                    Padding="7,2" Margin="6,0,0,0" FontSize="11"
+                                                                    Click="BtnRemoveRouterGroup_Click" CommandParameter="{Binding}"
+                                                                    ToolTip="{DynamicResource Tip_RemoveRouterGroup}"/>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+
+                                    <!-- ドラッグ追従ゴースト行オーバーレイ -->
+                                    <Canvas IsHitTestVisible="False" ClipToBounds="True" Panel.ZIndex="99">
+                                        <Border x:Name="RouterGroupDragGhost" Visibility="Collapsed"
+                                                Padding="8,5" Background="#1E2B3A" BorderBrush="#3794FF" BorderThickness="1" CornerRadius="4" Opacity="0.92">
+                                            <Border.Effect>
+                                                <DropShadowEffect Color="Black" BlurRadius="10" ShadowDepth="3" Opacity="0.6"/>
+                                            </Border.Effect>
+                                            <TextBlock x:Name="RouterGroupDragGhostText" FontWeight="Bold" Foreground="#FFFFFF"
+                                                       VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                        </Border>
+                                    </Canvas>
+                                </Grid>
+                            </Grid>
+                        </GroupBox>
+                    </Grid>
+
+                    <GridSplitter Grid.Row="1" Style="{StaticResource HorizontalGridSplitterStyle}"/>
+
+                    <!-- 測定結果一覧（左右分割 + Chrome風タブドラッグ対応） -->
+                    <Grid x:Name="ResultSectionRoot" Grid.Row="2">
+                        <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
                         </Grid.RowDefinitions>
 
-                        <WrapPanel Grid.Row="0" Orientation="Horizontal">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,4">
-                                <Button x:Name="BtnRefreshRouterGroups" Content="{DynamicResource Btn_Update}" Padding="10,4" Click="BtnRefreshRouterGroups_Click"/>
-                                <Button x:Name="BtnAddRouterGroup" Content="{DynamicResource Btn_Add}" Padding="10,4" Margin="5,0,0,0"
-                                        Click="BtnAddRouterGroup_Click" ToolTip="{DynamicResource Tip_AddRouterGroup}"/>
+                        <!-- 上段：共通設定バー（更新間隔・タイムアウト・閾値・IPモード） -->
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,5">
+                            <TextBlock Text="{DynamicResource Label_UpdateInterval}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#CCCCCC"/>
+                            <ComboBox x:Name="CmbUpdateInterval" Width="78" Padding="6,2" VerticalContentAlignment="Center"
+                                      SelectionChanged="CmbUpdateInterval_SelectionChanged">
+                                <ComboBoxItem Content="100ms" Tag="100"/>
+                                <ComboBoxItem Content="200ms" Tag="200"/>
+                                <ComboBoxItem Content="500ms" Tag="500" IsSelected="True"/>
+                                <ComboBoxItem Content="1000ms" Tag="1000"/>
+                            </ComboBox>
+
+                            <TextBlock Text="{DynamicResource Label_Timeout}" VerticalAlignment="Center" Margin="10,0,4,0" Foreground="#CCCCCC"/>
+                            <TextBox x:Name="TxtMeasureTimeout" Width="52" Padding="4,2" Text="5000"
+                                     VerticalContentAlignment="Center"
+                                     PreviewTextInput="NumericTextBox_PreviewTextInput"
+                                     TextChanged="TxtThresholdOrTimeout_TextChanged"
+                                     LostKeyboardFocus="TxtThresholdOrTimeout_LostKeyboardFocus"/>
+                            <TextBlock Text="ms" VerticalAlignment="Center" Margin="3,0,0,0" Foreground="#9E9E9E" FontSize="11"/>
+
+                            <TextBlock Text="{DynamicResource Label_YellowThreshold}" VerticalAlignment="Center" Margin="10,0,4,0" Foreground="#FFD54F"/>
+                            <TextBox x:Name="TxtYellowThreshold" Width="52" Padding="4,2" Text="400"
+                                     VerticalContentAlignment="Center"
+                                     PreviewTextInput="NumericTextBox_PreviewTextInput"
+                                     TextChanged="TxtThresholdOrTimeout_TextChanged"
+                                     LostKeyboardFocus="TxtThresholdOrTimeout_LostKeyboardFocus"/>
+                            <TextBlock Text="ms" VerticalAlignment="Center" Margin="3,0,0,0" Foreground="#9E9E9E" FontSize="11"/>
+
+                            <TextBlock Text="{DynamicResource Label_RedThreshold}" VerticalAlignment="Center" Margin="10,0,4,0" Foreground="#F44747"/>
+                            <TextBox x:Name="TxtRedThreshold" Width="52" Padding="4,2" Text="800"
+                                     VerticalContentAlignment="Center"
+                                     PreviewTextInput="NumericTextBox_PreviewTextInput"
+                                     TextChanged="TxtThresholdOrTimeout_TextChanged"
+                                     LostKeyboardFocus="TxtThresholdOrTimeout_LostKeyboardFocus"/>
+                            <TextBlock Text="ms" VerticalAlignment="Center" Margin="3,0,0,0" Foreground="#9E9E9E" FontSize="11"/>
+
+                            <TextBlock Text="{DynamicResource Label_Concurrency}" VerticalAlignment="Center" Margin="10,0,4,0" Foreground="#CCCCCC"/>
+                            <ComboBox x:Name="CmbConcurrency" Width="56" Padding="6,2" VerticalContentAlignment="Center"
+                                      SelectionChanged="CmbConcurrency_SelectionChanged"
+                                      ToolTip="{DynamicResource Tip_Concurrency}">
+                                <ComboBoxItem Content="8" Tag="8"/>
+                                <ComboBoxItem Content="12" Tag="12" IsSelected="True"/>
+                                <ComboBoxItem Content="16" Tag="16"/>
+                                <ComboBoxItem Content="24" Tag="24"/>
+                                <ComboBoxItem Content="32" Tag="32"/>
+                                <ComboBoxItem Content="48" Tag="48"/>
+                            </ComboBox>
+
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                <RadioButton x:Name="RbMeasureIpv4" GroupName="MeasureIpMode" Tag="IPV4"
+                                             Content="{DynamicResource Radio_MeasureIpv4}"
+                                             IsChecked="True" VerticalAlignment="Center" Margin="0,0,10,0"
+                                             Cursor="Hand" Checked="RbMeasureIpMode_Checked"/>
+                                <RadioButton x:Name="RbMeasureIpv6" GroupName="MeasureIpMode" Tag="IPV6"
+                                             Content="{DynamicResource Radio_MeasureIpv6}"
+                                             VerticalAlignment="Center" Margin="0,0,10,0"
+                                             Cursor="Hand" Checked="RbMeasureIpMode_Checked"/>
+                                <RadioButton x:Name="RbMeasureDual" GroupName="MeasureIpMode" Tag="DUAL"
+                                             Content="{DynamicResource Radio_MeasureDual}"
+                                             VerticalAlignment="Center"
+                                             Cursor="Hand" Checked="RbMeasureIpMode_Checked"/>
                             </StackPanel>
+                        </StackPanel>
 
-                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,4">
-                                    <TextBlock Text="{DynamicResource Label_RouterApi}" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="#CCCCCC"/>
-                                    <TextBox x:Name="TxtRouterApiUrl" Text="http://192.168.50.1:9990"
-                                             Width="190" Height="25" Padding="5,2"
-                                             VerticalContentAlignment="Center" ToolTip="{DynamicResource Tip_RouterApiUrl}"/>
-                                </StackPanel>
+                        <!-- 下段：左右分割コンテナ -->
+                        <Grid x:Name="ResultSplitGrid" Grid.Row="1">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition x:Name="ColResultLeft" Width="*" MinWidth="260"/>
+                                <ColumnDefinition x:Name="ColResultSplitter" Width="0"/>
+                                <ColumnDefinition x:Name="ColResultRight" Width="0" MinWidth="0"/>
+                            </Grid.ColumnDefinitions>
 
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,4">
-                                    <TextBlock Text="{DynamicResource Label_Secret}" VerticalAlignment="Center" Margin="0,0,4,0" Foreground="#CCCCCC"/>
-                                    <TextBox x:Name="TxtRouterSecret" Text=""
-                                             MinWidth="60" MaxWidth="260" Height="25" Padding="5,2"
-                                             HorizontalAlignment="Left"
-                                             VerticalContentAlignment="Center" ToolTip="{DynamicResource Tip_RouterSecret}"/>
-                                </StackPanel>
-                            </WrapPanel>
-                        </WrapPanel>
+                            <controls:ResultPaneControl x:Name="LeftResultPane" Grid.Column="0"
+                                                        PaneIndex="0" ShowSplitAndLoadButtons="True"
+                                                        ActiveTabAccentBrush="#2196F3"/>
 
-                        <TextBlock x:Name="LblRouterGroupStatus" Grid.Row="1"
-                                   Text="{DynamicResource Label_RouterStatusInit}"
-                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"
-                                   Margin="1,1,0,0" FontSize="11" Foreground="#A0A0A0"
-                                   TextTrimming="CharacterEllipsis"/>
+                            <GridSplitter x:Name="SplitterResultSplit" Grid.Column="1"
+                                          Style="{StaticResource VerticalGridSplitterStyle}"
+                                          Visibility="Collapsed"/>
+
+                            <controls:ResultPaneControl x:Name="RightResultPane" Grid.Column="2"
+                                                        PaneIndex="1" ShowSplitAndLoadButtons="False"
+                                                        ActiveTabAccentBrush="#4EC9B0"
+                                                        Visibility="Collapsed"/>
+
+                            <!-- ドロップ領域ハイライト（左 / 右） -->
+                            <Border x:Name="DropHighlightLeft" Grid.Column="0" IsHitTestVisible="False" Visibility="Collapsed"
+                                    Background="#220E639C" BorderBrush="#3794FF" BorderThickness="2" CornerRadius="4"/>
+                            <Border x:Name="DropHighlightRight" Grid.Column="2" IsHitTestVisible="False" Visibility="Collapsed"
+                                    Background="#224EC9B0" BorderBrush="#4EC9B0" BorderThickness="2" CornerRadius="4"/>
+                            <Border x:Name="DropHighlightRightPreview" Grid.Column="0" HorizontalAlignment="Right"
+                                    IsHitTestVisible="False" Visibility="Collapsed"
+                                    Background="#224EC9B0" BorderBrush="#4EC9B0" BorderThickness="2" CornerRadius="4"/>
+
+                            <!-- Chrome 風ドラッグ追従ゴーストタブ用オーバーレイ -->
+                            <Canvas x:Name="TabDragOverlayCanvas" Grid.ColumnSpan="3" IsHitTestVisible="False" Panel.ZIndex="99">
+                                <Border x:Name="TabDragGhost" Visibility="Collapsed"
+                                        Background="#383840" BorderBrush="#3794FF" BorderThickness="1,2,1,1"
+                                        CornerRadius="6,6,0,0" Height="30" Padding="12,0" Opacity="0.92">
+                                    <Border.Effect>
+                                        <DropShadowEffect Color="Black" BlurRadius="12" ShadowDepth="3" Opacity="0.6"/>
+                                    </Border.Effect>
+                                    <TextBlock x:Name="TabDragGhostText" VerticalAlignment="Center"
+                                               FontSize="12" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+                                </Border>
+                            </Canvas>
+                        </Grid>
                     </Grid>
 
-                    <Grid x:Name="RouterGroupListHost" Grid.Row="1"
-                          PreviewMouseMove="RouterGroupListHost_PreviewMouseMove"
-                          PreviewMouseLeftButtonUp="RouterGroupListHost_PreviewMouseLeftButtonUp"
-                          LostMouseCapture="RouterGroupListHost_LostMouseCapture">
-                        <ScrollViewer x:Name="RouterGroupsScrollViewer" VerticalScrollBarVisibility="Auto">
-                            <ItemsControl x:Name="ListRouterGroups">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate>
-                                        <UniformGrid Columns="1" VerticalAlignment="Top"/>
-                                    </ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Border Margin="0,0,0,5" Padding="6,4" Background="#252526" BorderBrush="#3E3E42" BorderThickness="1" CornerRadius="4">
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="105"/>
-                                                    <ColumnDefinition Width="*"/>
-                                                    <ColumnDefinition Width="Auto"/>
-                                                </Grid.ColumnDefinitions>
-                                                <Border Grid.Column="0" Background="Transparent" Cursor="{x:Static helpers:HandCursorHelper.GrabCursor}" Margin="0,0,6,0"
-                                                        ToolTip="{Binding GroupName}"
-                                                        PreviewMouseLeftButtonDown="RouterGroupHandle_PreviewMouseLeftButtonDown">
-                                                    <Grid VerticalAlignment="Center">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                            <ColumnDefinition Width="*"/>
-                                                        </Grid.ColumnDefinitions>
-                                                        <TextBlock Grid.Column="0" Text="{Binding DisplayIcon}"
-                                                                   Width="20" TextAlignment="Center" Margin="0,0,4,0"
-                                                                   VerticalAlignment="Center"
-                                                                   Visibility="{Binding HasDisplayIcon, Converter={StaticResource BoolToVis}}"/>
-                                                        <TextBlock Grid.Column="1" Text="{Binding DisplayTitle}"
-                                                                   FontWeight="Bold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                                                    </Grid>
-                                                </Border>
-                                                <ComboBox Grid.Column="1"
-                                                          ItemsSource="{Binding AllNodes}"
-                                                          SelectedItem="{Binding CurrentNode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                          IsEnabled="{Binding IsSelectable}"
-                                                          SelectionChanged="CmbRouterGroupNode_SelectionChanged"
-                                                          ToolTip="{Binding CurrentNode}"
-                                                          VerticalContentAlignment="Center" Padding="6,2"/>
-                                                <Button Grid.Column="2" Content="{DynamicResource Btn_Delete}"
-                                                        Padding="7,2" Margin="6,0,0,0" FontSize="11"
-                                                        Click="BtnRemoveRouterGroup_Click" CommandParameter="{Binding}"
-                                                        ToolTip="{DynamicResource Tip_RemoveRouterGroup}"/>
-                                            </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                        </ScrollViewer>
+                    <GridSplitter Grid.Row="3" Style="{StaticResource HorizontalGridSplitterStyle}"/>
 
-                        <!-- ドラッグ追従ゴースト行オーバーレイ -->
-                        <Canvas IsHitTestVisible="False" ClipToBounds="True" Panel.ZIndex="99">
-                            <Border x:Name="RouterGroupDragGhost" Visibility="Collapsed"
-                                    Padding="8,5" Background="#1E2B3A" BorderBrush="#3794FF" BorderThickness="1" CornerRadius="4" Opacity="0.92">
-                                <Border.Effect>
-                                    <DropShadowEffect Color="Black" BlurRadius="10" ShadowDepth="3" Opacity="0.6"/>
-                                </Border.Effect>
-                                <TextBlock x:Name="RouterGroupDragGhostText" FontWeight="Bold" Foreground="#FFFFFF"
-                                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
-                            </Border>
-                        </Canvas>
+                    <!-- 実行ログ（仮想化 ListBox + 遅延絵文字描画） -->
+                    <Grid Grid.Row="4" Margin="0,0,0,0">
+                        <ListBox x:Name="ListLog"
+                                 SelectionMode="Extended"
+                                 Padding="6,6,72,6"
+                                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 ScrollViewer.CanContentScroll="True"
+                                 VirtualizingPanel.IsVirtualizing="True"
+                                 VirtualizingPanel.VirtualizationMode="Recycling"
+                                 VirtualizingPanel.ScrollUnit="Pixel"
+                                 PreviewKeyDown="ListLog_PreviewKeyDown">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="Padding" Value="2,1"/>
+                                    <Setter Property="Margin" Value="0"/>
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                    <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="Bd" Background="Transparent" Padding="{TemplateBinding Padding}">
+                                                    <ContentPresenter/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="#2F2F35"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="Bd" Property="Background" Value="#264F78"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock helpers:EmojiTextHelper.Text="{Binding Text}"
+                                               TextWrapping="Wrap"
+                                               FontFamily="Consolas"
+                                               FontSize="12"
+                                               Foreground="#E6E6E6"/>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <Button x:Name="BtnClearLog" Content="{DynamicResource Btn_Clear}"
+                                HorizontalAlignment="Right" VerticalAlignment="Top"
+                                Margin="0,6,18,0" Padding="10,3" Opacity="0.9"
+                                Click="BtnClearLog_Click"/>
                     </Grid>
                 </Grid>
-            </GroupBox>
-        </Grid>
+            </TabItem>
 
-        <GridSplitter Grid.Row="1" Style="{StaticResource HorizontalGridSplitterStyle}"/>
+            <!-- タブ2: コネクション（MC2 リアルタイム接続監視・コピー・切断） -->
+            <TabItem Header="{DynamicResource Tab_Connections}">
+                <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
 
-        <!-- 測定結果一覧（左右分割 + Chrome風タブドラッグ対応） -->
-        <Grid x:Name="ResultSectionRoot" Grid.Row="2">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto"/>
-                <RowDefinition Height="*"/>
-            </Grid.RowDefinitions>
+                    <!-- 上部ツールバー -->
+                    <Border Grid.Row="0" Background="#252526" BorderBrush="#3F3F46" BorderThickness="1"
+                            CornerRadius="4" Padding="8,6" Margin="0,0,0,6">
+                        <DockPanel LastChildFill="False">
+                            <!-- 状態フィルタ（角丸カプセルセグメントボタン） -->
+                            <Border DockPanel.Dock="Left" Background="#161618" BorderBrush="#34343A" BorderThickness="1"
+                                    CornerRadius="14" Padding="3" VerticalAlignment="Center">
+                                <Border.Resources>
+                                    <Style x:Key="SegmentRadioStyle" TargetType="RadioButton">
+                                        <Setter Property="Foreground" Value="#A0A0A6"/>
+                                        <Setter Property="FontSize" Value="12"/>
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                        <Setter Property="Padding" Value="12,3"/>
+                                        <Setter Property="Cursor" Value="Hand"/>
+                                        <Setter Property="Template">
+                                            <Setter.Value>
+                                                <ControlTemplate TargetType="RadioButton">
+                                                    <Border x:Name="Pill" Background="Transparent" CornerRadius="11"
+                                                            Padding="{TemplateBinding Padding}">
+                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter Property="Foreground" Value="#E6E6E6"/>
+                                                        </Trigger>
+                                                        <Trigger Property="IsChecked" Value="True">
+                                                            <Setter TargetName="Pill" Property="Background" Value="#EDEDEF"/>
+                                                            <Setter Property="Foreground" Value="#141416"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Setter.Value>
+                                        </Setter>
+                                    </Style>
+                                </Border.Resources>
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton x:Name="RbConnActive" Tag="ACTIVE" IsChecked="True"
+                                                 Style="{StaticResource SegmentRadioStyle}"
+                                                 GroupName="ConnState" Checked="ConnStateFilter_Checked"/>
+                                    <RadioButton x:Name="RbConnClosed" Tag="CLOSED"
+                                                 Style="{StaticResource SegmentRadioStyle}"
+                                                 GroupName="ConnState" Checked="ConnStateFilter_Checked"/>
+                                    <RadioButton x:Name="RbConnAll" Tag="ALL"
+                                                 Style="{StaticResource SegmentRadioStyle}"
+                                                 GroupName="ConnState" Checked="ConnStateFilter_Checked"/>
+                                </StackPanel>
+                            </Border>
 
-            <!-- 上段：共通設定バー（更新間隔・タイムアウト・閾値・IPモード） -->
-            <StackPanel Grid.Row="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,0,5">
-                <TextBlock Text="{DynamicResource Label_UpdateInterval}" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="#CCCCCC"/>
-                <ComboBox x:Name="CmbUpdateInterval" Width="78" Padding="6,2" VerticalContentAlignment="Center"
-                          SelectionChanged="CmbUpdateInterval_SelectionChanged">
-                    <ComboBoxItem Content="100ms" Tag="100"/>
-                    <ComboBoxItem Content="200ms" Tag="200"/>
-                    <ComboBoxItem Content="500ms" Tag="500" IsSelected="True"/>
-                    <ComboBoxItem Content="1000ms" Tag="1000"/>
-                </ComboBox>
+                            <!-- IPフィルタボタン（クリックで複数選択ダイアログを表示） -->
+                            <Button x:Name="BtnConnIpFilter" DockPanel.Dock="Left"
+                                    Content="{DynamicResource Conn_IpFilterBtn}"
+                                    ToolTip="{DynamicResource Conn_IpFilterTip}"
+                                    Height="28" Padding="12,0" Margin="10,0,0,0"
+                                    VerticalAlignment="Center"
+                                    Click="BtnConnIpFilter_Click"/>
 
-                <TextBlock Text="{DynamicResource Label_Timeout}" VerticalAlignment="Center" Margin="10,0,4,0" Foreground="#CCCCCC"/>
-                <TextBox x:Name="TxtMeasureTimeout" Width="52" Padding="4,2" Text="5000"
-                         VerticalContentAlignment="Center"
-                         PreviewTextInput="NumericTextBox_PreviewTextInput"
-                         TextChanged="TxtThresholdOrTimeout_TextChanged"
-                         LostKeyboardFocus="TxtThresholdOrTimeout_LostKeyboardFocus"/>
-                <TextBlock Text="ms" VerticalAlignment="Center" Margin="3,0,0,0" Foreground="#9E9E9E" FontSize="11"/>
+                            <!-- 検索ボックス（Regex / 部分一致） -->
+                            <Grid DockPanel.Dock="Left" Width="280" Margin="10,0,0,0">
+                                <TextBox x:Name="TxtConnSearch" Height="28" Padding="8,0,24,0"
+                                         VerticalContentAlignment="Center"
+                                         TextChanged="TxtConnSearch_TextChanged"
+                                         ToolTip="{DynamicResource Conn_SearchTip}"/>
+                                <Button x:Name="BtnConnClearSearch" Content="×" Width="20" Height="20"
+                                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0"
+                                        Click="BtnConnClearSearch_Click" Padding="0"/>
+                            </Grid>
 
-                <TextBlock Text="{DynamicResource Label_YellowThreshold}" VerticalAlignment="Center" Margin="10,0,4,0" Foreground="#FFD54F"/>
-                <TextBox x:Name="TxtYellowThreshold" Width="52" Padding="4,2" Text="400"
-                         VerticalContentAlignment="Center"
-                         PreviewTextInput="NumericTextBox_PreviewTextInput"
-                         TextChanged="TxtThresholdOrTimeout_TextChanged"
-                         LostKeyboardFocus="TxtThresholdOrTimeout_LostKeyboardFocus"/>
-                <TextBlock Text="ms" VerticalAlignment="Center" Margin="3,0,0,0" Foreground="#9E9E9E" FontSize="11"/>
+                            <!-- 右端操作ボタン群（MC2を開く / 設定 / 一時停止 / 更新 / 選択切断 / 全切断） -->
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button x:Name="BtnConnOpenMc2" Content="{DynamicResource Conn_OpenMc2}"
+                                        ToolTip="{DynamicResource Conn_OpenMc2Tip}"
+                                        Height="28" Padding="10,0" Margin="0,0,6,0"
+                                        Click="BtnConnOpenMc2_Click"/>
 
-                <TextBlock Text="{DynamicResource Label_RedThreshold}" VerticalAlignment="Center" Margin="10,0,4,0" Foreground="#F44747"/>
-                <TextBox x:Name="TxtRedThreshold" Width="52" Padding="4,2" Text="800"
-                         VerticalContentAlignment="Center"
-                         PreviewTextInput="NumericTextBox_PreviewTextInput"
-                         TextChanged="TxtThresholdOrTimeout_TextChanged"
-                         LostKeyboardFocus="TxtThresholdOrTimeout_LostKeyboardFocus"/>
-                <TextBlock Text="ms" VerticalAlignment="Center" Margin="3,0,0,0" Foreground="#9E9E9E" FontSize="11"/>
+                                <!-- 設定ボタン（スパナ＆ドライバー交差アイコン＋テキスト） -->
+                                <Button x:Name="BtnConnSettings" Height="28" Padding="10,0"
+                                        Margin="0,0,6,0" ToolTip="{DynamicResource Conn_SettingsTip}"
+                                        Click="BtnConnSettings_Click">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Data="M22.7,19L13.6,9.9C14.5,7.6 14,4.9 12.1,3C10.1,1 7.1,0.6 4.7,1.7L9,6L6,9L1.6,4.7C0.4,7.1 0.9,10.1 2.9,12.1C4.8,14 7.5,14.5 9.8,13.6L18.9,22.7C19.3,23.1 19.9,23.1 20.3,22.7L22.6,20.4C23.1,20 23.1,19.3 22.7,19Z M4.6,18.1L2.2,20.5C1.8,20.9 1.8,21.5 2.2,21.9C2.6,22.3 3.2,22.3 3.6,21.9L6,19.5L4.6,18.1Z M20.5,3.5L17.7,6.3L16.3,4.9L19.1,2.1L20.5,3.5Z"
+                                              Stretch="Uniform" Width="13" Height="13" Fill="#EAEAEA"
+                                              VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                        <TextBlock Text="{DynamicResource Conn_SettingsBtn}" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
 
-                <TextBlock Text="{DynamicResource Label_Concurrency}" VerticalAlignment="Center" Margin="10,0,4,0" Foreground="#CCCCCC"/>
-                <ComboBox x:Name="CmbConcurrency" Width="56" Padding="6,2" VerticalContentAlignment="Center"
-                          SelectionChanged="CmbConcurrency_SelectionChanged"
-                          ToolTip="{DynamicResource Tip_Concurrency}">
-                    <ComboBoxItem Content="8" Tag="8"/>
-                    <ComboBoxItem Content="12" Tag="12" IsSelected="True"/>
-                    <ComboBoxItem Content="16" Tag="16"/>
-                    <ComboBoxItem Content="24" Tag="24"/>
-                    <ComboBoxItem Content="32" Tag="32"/>
-                    <ComboBoxItem Content="48" Tag="48"/>
-                </ComboBox>
-
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                    <RadioButton x:Name="RbMeasureIpv4" GroupName="MeasureIpMode" Tag="IPV4"
-                                 Content="{DynamicResource Radio_MeasureIpv4}"
-                                 IsChecked="True" VerticalAlignment="Center" Margin="0,0,10,0"
-                                 Cursor="Hand" Checked="RbMeasureIpMode_Checked"/>
-                    <RadioButton x:Name="RbMeasureIpv6" GroupName="MeasureIpMode" Tag="IPV6"
-                                 Content="{DynamicResource Radio_MeasureIpv6}"
-                                 VerticalAlignment="Center" Margin="0,0,10,0"
-                                 Cursor="Hand" Checked="RbMeasureIpMode_Checked"/>
-                    <RadioButton x:Name="RbMeasureDual" GroupName="MeasureIpMode" Tag="DUAL"
-                                 Content="{DynamicResource Radio_MeasureDual}"
-                                 VerticalAlignment="Center"
-                                 Cursor="Hand" Checked="RbMeasureIpMode_Checked"/>
-                </StackPanel>
-            </StackPanel>
-
-            <!-- 下段：左右分割コンテナ -->
-            <Grid x:Name="ResultSplitGrid" Grid.Row="1">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition x:Name="ColResultLeft" Width="*" MinWidth="260"/>
-                    <ColumnDefinition x:Name="ColResultSplitter" Width="0"/>
-                    <ColumnDefinition x:Name="ColResultRight" Width="0" MinWidth="0"/>
-                </Grid.ColumnDefinitions>
-
-                <controls:ResultPaneControl x:Name="LeftResultPane" Grid.Column="0"
-                                            PaneIndex="0" ShowSplitAndLoadButtons="True"
-                                            ActiveTabAccentBrush="#2196F3"/>
-
-                <GridSplitter x:Name="SplitterResultSplit" Grid.Column="1"
-                              Style="{StaticResource VerticalGridSplitterStyle}"
-                              Visibility="Collapsed"/>
-
-                <controls:ResultPaneControl x:Name="RightResultPane" Grid.Column="2"
-                                            PaneIndex="1" ShowSplitAndLoadButtons="False"
-                                            ActiveTabAccentBrush="#4EC9B0"
-                                            Visibility="Collapsed"/>
-
-                <!-- ドロップ領域ハイライト（左 / 右） -->
-                <Border x:Name="DropHighlightLeft" Grid.Column="0" IsHitTestVisible="False" Visibility="Collapsed"
-                        Background="#220E639C" BorderBrush="#3794FF" BorderThickness="2" CornerRadius="4"/>
-                <Border x:Name="DropHighlightRight" Grid.Column="2" IsHitTestVisible="False" Visibility="Collapsed"
-                        Background="#224EC9B0" BorderBrush="#4EC9B0" BorderThickness="2" CornerRadius="4"/>
-                <Border x:Name="DropHighlightRightPreview" Grid.Column="0" HorizontalAlignment="Right"
-                        IsHitTestVisible="False" Visibility="Collapsed"
-                        Background="#224EC9B0" BorderBrush="#4EC9B0" BorderThickness="2" CornerRadius="4"/>
-
-                <!-- Chrome 風ドラッグ追従ゴーストタブ用オーバーレイ -->
-                <Canvas x:Name="TabDragOverlayCanvas" Grid.ColumnSpan="3" IsHitTestVisible="False" Panel.ZIndex="99">
-                    <Border x:Name="TabDragGhost" Visibility="Collapsed"
-                            Background="#383840" BorderBrush="#3794FF" BorderThickness="1,2,1,1"
-                            CornerRadius="6,6,0,0" Height="30" Padding="12,0" Opacity="0.92">
-                        <Border.Effect>
-                            <DropShadowEffect Color="Black" BlurRadius="12" ShadowDepth="3" Opacity="0.6"/>
-                        </Border.Effect>
-                        <TextBlock x:Name="TabDragGhostText" VerticalAlignment="Center"
-                                   FontSize="12" FontWeight="SemiBold" Foreground="#FFFFFF"/>
+                                <Button x:Name="BtnConnPauseToggle" Height="28" Padding="10,0"
+                                        Margin="0,0,6,0" Click="BtnConnPauseToggle_Click"/>
+                                <Button Content="{DynamicResource Btn_Update}" Height="28" Padding="10,0"
+                                        Margin="0,0,6,0" Click="BtnConnRefreshNow_Click"/>
+                                <Button Content="{DynamicResource Conn_CloseSelected}" Height="28" Padding="10,0"
+                                        Margin="0,0,6,0" Click="BtnConnCloseSelected_Click"/>
+                                <Button Content="{DynamicResource Conn_CloseAll}" Height="28" Padding="10,0"
+                                        Style="{StaticResource StopActionButtonStyle}"
+                                        Click="BtnConnCloseAll_Click"/>
+                            </StackPanel>
+                        </DockPanel>
                     </Border>
-                </Canvas>
-            </Grid>
-        </Grid>
 
-        <GridSplitter Grid.Row="3" Style="{StaticResource HorizontalGridSplitterStyle}"/>
+                    <!-- 接続一覧グリッド（仮想化リサイクル・高速スクロール対応） -->
+                    <DataGrid x:Name="GridConnections" Grid.Row="1"
+                              AutoGenerateColumns="False"
+                              IsReadOnly="True"
+                              SelectionMode="Extended"
+                              SelectionUnit="FullRow"
+                              CanUserResizeColumns="True"
+                              CanUserSortColumns="True"
+                              GridLinesVisibility="Horizontal"
+                              HorizontalGridLinesBrush="#2D2D30"
+                              Background="#1E1E1E"
+                              RowBackground="#252526"
+                              AlternatingRowBackground="#2A2A2D"
+                              Foreground="#E6E6E6"
+                              BorderBrush="#3F3F46"
+                              BorderThickness="1"
+                              RowHeight="26"
+                              ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                              ScrollViewer.VerticalScrollBarVisibility="Auto"
+                              ScrollViewer.CanContentScroll="True"
+                              EnableRowVirtualization="True"
+                              EnableColumnVirtualization="False"
+                              VirtualizingPanel.IsVirtualizing="True"
+                              VirtualizingPanel.VirtualizationMode="Recycling"
+                              VirtualizingPanel.CacheLengthUnit="Item"
+                              VirtualizingPanel.CacheLength="8,8"
+                              Sorting="GridConnections_Sorting"
+                              PreviewKeyDown="GridConnections_PreviewKeyDown"/>
 
-        <!-- 実行ログ（仮想化 ListBox + 遅延絵文字描画） -->
-        <Grid Grid.Row="4" Margin="0,0,0,6">
-            <ListBox x:Name="ListLog"
-                     SelectionMode="Extended"
-                     Padding="6,6,72,6"
-                     ScrollViewer.VerticalScrollBarVisibility="Auto"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                     ScrollViewer.CanContentScroll="True"
-                     VirtualizingPanel.IsVirtualizing="True"
-                     VirtualizingPanel.VirtualizationMode="Recycling"
-                     VirtualizingPanel.ScrollUnit="Pixel"
-                     PreviewKeyDown="ListLog_PreviewKeyDown">
-                <ListBox.ItemContainerStyle>
-                    <Style TargetType="ListBoxItem">
-                        <Setter Property="Padding" Value="2,1"/>
-                        <Setter Property="Margin" Value="0"/>
-                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
-                        <Setter Property="Template">
-                            <Setter.Value>
-                                <ControlTemplate TargetType="ListBoxItem">
-                                    <Border x:Name="Bd" Background="Transparent" Padding="{TemplateBinding Padding}">
-                                        <ContentPresenter/>
-                                    </Border>
-                                    <ControlTemplate.Triggers>
-                                        <Trigger Property="IsMouseOver" Value="True">
-                                            <Setter TargetName="Bd" Property="Background" Value="#2F2F35"/>
-                                        </Trigger>
-                                        <Trigger Property="IsSelected" Value="True">
-                                            <Setter TargetName="Bd" Property="Background" Value="#264F78"/>
-                                        </Trigger>
-                                    </ControlTemplate.Triggers>
-                                </ControlTemplate>
-                            </Setter.Value>
-                        </Setter>
-                    </Style>
-                </ListBox.ItemContainerStyle>
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <TextBlock helpers:EmojiTextHelper.Text="{Binding Text}"
-                                   TextWrapping="Wrap"
-                                   FontFamily="Consolas"
-                                   FontSize="12"
-                                   Foreground="#E6E6E6"/>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
-            <Button x:Name="BtnClearLog" Content="{DynamicResource Btn_Clear}"
-                    HorizontalAlignment="Right" VerticalAlignment="Top"
-                    Margin="0,6,18,0" Padding="10,3" Opacity="0.9"
-                    Click="BtnClearLog_Click"/>
-        </Grid>
+                    <!-- 下部サマリーバー -->
+                    <Border Grid.Row="2" Background="#252526" BorderBrush="#3F3F46" BorderThickness="1"
+                            CornerRadius="4" Padding="8,4" Margin="0,6,0,0">
+                        <TextBlock x:Name="TxtConnSummary" Text="{DynamicResource Conn_SummaryInit}" Foreground="#CCCCCC"/>
+                    </Border>
+                </Grid>
+            </TabItem>
+        </TabControl>
 
         <!-- ステータスバー（右端に mihomo バージョン／更新・言語切替） -->
-        <StatusBar Grid.Row="5">
+        <StatusBar Grid.Row="1">
             <StatusBar.ItemsPanel>
                 <ItemsPanelTemplate>
                     <Grid>
@@ -703,4 +929,3 @@
         </StatusBar>
     </Grid>
 </Window>
-

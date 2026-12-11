@@ -12,6 +12,7 @@ namespace MC2CheckerGui.Serialization;
 [JsonSerializable(typeof(TelegramConfig))]
 [JsonSerializable(typeof(ToolsMetadataStore))]
 [JsonSerializable(typeof(ProxySwitchPayload))]
+[JsonSerializable(typeof(MC2CheckerGui.Models.ConnectionsResponse))]
 internal sealed partial class AppJsonContext : JsonSerializerContext
 {
     public static AppJsonContext Compact => Default;
